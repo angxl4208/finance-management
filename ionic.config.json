@@ -1,0 +1,7 @@
+{
+  "name": "igloo-apartment",
+  "integrations": {
+    "capacitor": {}
+  },
+  "type": "angular"
+}

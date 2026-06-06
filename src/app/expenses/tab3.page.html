@@ -1,0 +1,18 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-title>Expenses</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="ion-padding">
+
+  <ion-list>
+    <ion-item *ngFor="let e of expenses">
+      <ion-label>{{ e.category }}</ion-label>
+      <ion-note slot="end">₹ {{ e.amount }}</ion-note>
+    </ion-item>
+  </ion-list>
+
+  <h2>Total: ₹ {{ total }}</h2>
+
+</ion-content>
