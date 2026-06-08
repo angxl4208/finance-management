@@ -1,0 +1,391 @@
+<ion-header [translucent]="true">
+  <ion-toolbar color="primary">
+    <ion-title>
+      Expenses & Outflows
+    </ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="bg-light ion-padding">
+  <!-- Segment controller to toggle between Monthly, EB and Lifts/Variable -->
+  <ion-segment value="fixed" #expenseSegment>
+    <ion-segment-button value="fixed">
+      <ion-icon name="list-outline"></ion-icon>
+      <ion-label>Fixed Costs</ion-label>
+    </ion-segment-button>
+    <ion-segment-button value="eb">
+      <ion-icon name="flash-outline"></ion-icon>
+      <ion-label>EB Tracker</ion-label>
+    </ion-segment-button>
+    <ion-segment-button value="variable">
+      <ion-icon name="construct-outline"></ion-icon>
+      <ion-label>Lifts & Custom</ion-label>
+    </ion-segment-button>
+  </ion-segment>
+
+  <!-- FIXED COSTS PANEL -->
+  <div *ngIf="expenseSegment.value === 'fixed'" class="animate__animated animate__fadeIn">
+    <!-- Fixed monthly card -->
+    <ion-card class="expense-card">
+      <ion-card-header>
+        <ion-card-subtitle>RECURRING MONTHLY FEES</ion-card-subtitle>
+        <ion-card-title>Monthly Fixed Expenses</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <div class="fixed-summary-banner">
+          <span>Total Monthly Commitment</span>
+          <h2>Rs. 34,600</h2>
+        </div>
+
+        <ion-list lines="full" class="ion-no-padding">
+          <ion-item>
+            <ion-icon name="shield-outline" color="primary" slot="start"></ion-icon>
+            <ion-label>
+              <h3>Security & Cleaning Salary</h3>
+              <p>Salary for security guards and sweepers</p>
+            </ion-label>
+            <ion-note slot="end" color="dark">Rs. 30,000</ion-note>
+          </ion-item>
+          <ion-item>
+            <ion-icon name="color-filter-outline" color="secondary" slot="start"></ion-icon>
+            <ion-label>
+              <h3>Generator Diesel</h3>
+              <p>Diesel fuel replenishment for generator</p>
+            </ion-label>
+            <ion-note slot="end" color="dark">Rs. 2,000</ion-note>
+          </ion-item>
+          <ion-item>
+            <ion-icon name="flask-outline" color="tertiary" slot="start"></ion-icon>
+            <ion-label>
+              <h3>Phenyl & Floor Cleaners</h3>
+              <p>Cleaning materials and detergents</p>
+            </ion-label>
+            <ion-note slot="end" color="dark">Rs. 1,500</ion-note>
+          </ion-item>
+          <ion-item>
+            <ion-icon name="trash-outline" color="success" slot="start"></ion-icon>
+            <ion-label>
+              <h3>Water & Garbage Collection</h3>
+              <p>Municipal disposal & plumbing checks</p>
+            </ion-label>
+            <ion-note slot="end" color="dark">Rs. 1,100</ion-note>
+          </ion-item>
+        </ion-list>
+      </ion-card-content>
+    </ion-card>
+
+    <!-- Form to Log Custom/Variable Expense -->
+    <ion-card class="expense-card">
+      <ion-card-header>
+        <ion-card-subtitle>RECORD NEW TRANSACTION</ion-card-subtitle>
+        <ion-card-title>Log Custom Expense</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <ion-list lines="none">
+          <ion-item class="input-item ion-margin-bottom">
+            <ion-label position="stacked">Expense Category / Title</ion-label>
+            <ion-input [(ngModel)]="newCategory" type="text" placeholder="e.g. Plumbing Repair, Lightbulb replace"></ion-input>
+          </ion-item>
+          <ion-item class="input-item ion-margin-bottom">
+            <ion-label position="stacked">Amount (Rs.)</ion-label>
+            <ion-input [(ngModel)]="newAmount" type="number" placeholder="Enter amount"></ion-input>
+          </ion-item>
+          <ion-item class="input-item ion-margin-bottom">
+            <ion-label position="stacked">Date</ion-label>
+            <ion-input [(ngModel)]="newDate" type="date"></ion-input>
+          </ion-item>
+          <ion-item class="input-item ion-margin-bottom">
+            <ion-label position="stacked">Description (Optional)</ion-label>
+            <ion-textarea [(ngModel)]="newDescription" placeholder="Enter notes here..."></ion-textarea>
+          </ion-item>
+        </ion-list>
+        
+        <ion-button expand="block" (click)="addVariableExpense()" color="primary" class="ion-margin-top">
+          <ion-icon name="add-circle-outline" slot="start"></ion-icon>
+          Record Outflow Transaction
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+  </div>
+
+  <!-- EB TRACKER PANEL -->
+  <div *ngIf="expenseSegment.value === 'eb'" class="animate__animated animate__fadeIn">
+    <!-- Current EB Status -->
+    <ion-card class="expense-card">
+      <ion-card-header>
+        <ion-card-subtitle>ELECTRICITY BILL</ion-card-subtitle>
+        <ion-card-title>Common Area Electricity Tracker</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <p class="tracker-desc">Electricity bill is paid **once every 2 months**. The apartment maintains a fixed billing structure of **Rs. 30,000** per billing cycle.</p>
+
+        <div class="eb-status-banner ion-margin-vertical">
+          <div class="eb-status-text">
+            <span>Next Cycle Due:</span>
+            <strong>{{ ebPeriodCovered }}</strong>
+            <p>Due Date: {{ nextEBDueDate }}</p>
+          </div>
+          <div class="eb-status-action">
+            <ion-badge color="warning" mode="ios">Pending</ion-badge>
+            <h2>Rs. 30,000</h2>
+          </div>
+        </div>
+
+        <ion-button expand="block" color="success" (click)="recordEBPayment()">
+          <ion-icon name="checkmark-done-outline" slot="start"></ion-icon>
+          Confirm Rs. 30,000 EB Payment
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+
+    <!-- EB History logs -->
+    <h5 class="section-title ion-margin-start">EB Payment History</h5>
+    <ion-list lines="full" class="expense-list">
+      <ion-item *ngFor="let exp of ebExpenses">
+        <ion-icon name="flash-outline" color="warning" slot="start"></ion-icon>
+        <ion-label>
+          <h3>{{ exp.category }}</h3>
+          <p>{{ exp.description }}</p>
+          <p class="text-muted">{{ exp.date | date:'dd MMM yyyy' }}</p>
+        </ion-label>
+        <div slot="end" class="ion-text-right">
+          <ion-note color="dark" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
+          <br>
+          <ion-button size="small" fill="clear" color="danger" (click)="deleteExpense(exp.id, exp.category)">
+            <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
+          </ion-button>
+        </div>
+      </ion-item>
+      <ion-item *ngIf="ebExpenses.length === 0">
+        <ion-label class="ion-text-center text-muted">No EB payments recorded yet.</ion-label>
+      </ion-item>
+    </ion-list>
+  </div>
+
+  <!-- LIFTS & CUSTOM PANEL -->
+  <div *ngIf="expenseSegment.value === 'variable'" class="animate__animated animate__fadeIn">
+    <!-- Lifts AMC Card -->
+    <ion-card class="expense-card">
+      <ion-card-header>
+        <ion-card-subtitle>ANNUAL SERVICE CONTRACTS</ion-card-subtitle>
+        <ion-card-title>Lift Maintenance (2 Lifts)</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <div class="lifts-summary-banner">
+          <div>
+            <span>Annual Cost per Lift</span>
+            <h3>Rs. 45,000</h3>
+          </div>
+          <div class="ion-text-right">
+            <span>Total AMC Outflow</span>
+            <h3>Rs. 90,000 / yr</h3>
+          </div>
+        </div>
+
+        <ion-grid class="lifts-grid">
+          <ion-row>
+            <ion-col size="6">
+              <div class="lift-status-card">
+                <ion-icon name="caret-up-circle-outline" color="primary"></ion-icon>
+                <strong>Passenger Lift 1</strong>
+                <span class="cost">Rs. 45,000/yr</span>
+                <ion-badge color="success">Covered</ion-badge>
+              </div>
+            </ion-col>
+            <ion-col size="6">
+              <div class="lift-status-card">
+                <ion-icon name="caret-up-circle-outline" color="secondary"></ion-icon>
+                <strong>Passenger Lift 2</strong>
+                <span class="cost">Rs. 45,000/yr</span>
+                <ion-badge color="success">Covered</ion-badge>
+              </div>
+            </ion-col>
+          </ion-row>
+        </ion-grid>
+      </ion-card-content>
+    </ion-card>
+
+    <!-- Custom/Variable Outflow List -->
+    <h5 class="section-title ion-margin-start">Custom Outflow Logs</h5>
+    <ion-list lines="full" class="expense-list">
+      <ion-item *ngFor="let exp of variableExpenses">
+        <ion-icon name="construct-outline" color="tertiary" slot="start"></ion-icon>
+        <ion-label class="ion-text-wrap">
+          <h3>{{ exp.category }}</h3>
+          <p>{{ exp.description }}</p>
+          <p class="text-muted">{{ exp.date | date:'dd MMM yyyy' }}</p>
+        </ion-label>
+        <div slot="end" class="ion-text-right">
+          <ion-note color="dark" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
+          <br>
+          <ion-button size="small" fill="clear" color="danger" (click)="deleteExpense(exp.id, exp.category)">
+            <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
+          </ion-button>
+        </div>
+      </ion-item>
+      <ion-item *ngIf="variableExpenses.length === 0">
+        <ion-label class="ion-text-center text-muted">No custom variable expenses logged.</ion-label>
+      </ion-item>
+    </ion-list>
+  </div>
+</ion-content>
+
+<style>
+.bg-light {
+  --background: #f8f9fa;
+}
+.expense-card {
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.04);
+  background: white;
+  margin: 16px 0;
+  border: 1px solid rgba(0, 0, 0, 0.02);
+}
+.fixed-summary-banner, .lifts-summary-banner {
+  background: linear-gradient(135deg, #1a252c, #343a40);
+  color: white;
+  padding: 16px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+.fixed-summary-banner span, .lifts-summary-banner span {
+  font-size: 11px;
+  color: #adb5bd;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  display: block;
+}
+.fixed-summary-banner h2 {
+  margin: 4px 0 0 0;
+  font-weight: 800;
+  font-size: 24px;
+}
+.lifts-summary-banner {
+  display: flex;
+  justify-content: space-between;
+}
+.lifts-summary-banner h3 {
+  margin: 4px 0 0 0;
+  font-weight: 700;
+  font-size: 18px;
+}
+.input-item {
+  --background: #f1f3f5;
+  border-radius: 8px;
+  border: 1px solid #dee2e6;
+  font-size: 15px;
+  --padding-start: 12px;
+  --color: #000000;
+  color: #000000;
+}
+.input-item ion-label {
+  font-weight: 700;
+  color: #000000;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.input-item ion-input, .input-item ion-select, .input-item ion-textarea {
+  --color: #000000;
+  color: #000000;
+}
+
+/* EB Style */
+.tracker-desc {
+  font-size: 13px;
+  color: #495057;
+  line-height: 1.4;
+  margin-top: 0;
+}
+.eb-status-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 193, 7, 0.08);
+  border: 1px solid rgba(255, 193, 7, 0.2);
+  padding: 16px;
+  border-radius: 10px;
+}
+.eb-status-text span {
+  font-size: 10px;
+  color: #868e96;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  display: block;
+}
+.eb-status-text strong {
+  font-size: 16px;
+  color: #212529;
+  display: block;
+  margin: 2px 0;
+}
+.eb-status-text p {
+  font-size: 11px;
+  color: #6c757d;
+  margin: 0;
+}
+.eb-status-action {
+  text-align: right;
+}
+.eb-status-action h2 {
+  margin: 4px 0 0 0;
+  font-weight: 800;
+  font-size: 20px;
+  color: #e67e22;
+}
+
+.section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #495057;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 20px 0 8px 0;
+}
+.expense-list {
+  background: transparent;
+}
+.expense-list ion-item {
+  --background: white;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid #e9ecef;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+}
+.expense-val {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* Lifts */
+.lifts-grid {
+  padding: 0;
+}
+.lifts-grid ion-col {
+  padding: 4px;
+}
+.lift-status-card {
+  background: #f8f9fa;
+  border: 1px solid #dee2e6;
+  padding: 12px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.lift-status-card ion-icon {
+  font-size: 32px;
+  margin-bottom: 6px;
+}
+.lift-status-card strong {
+  font-size: 12px;
+  color: #212529;
+}
+.lift-status-card .cost {
+  font-size: 10px;
+  color: #6c757d;
+  margin: 4px 0;
+}
+</style>

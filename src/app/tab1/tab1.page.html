@@ -1,0 +1,484 @@
+<ion-header [translucent]="true">
+  <ion-toolbar color="primary">
+    <ion-title>
+      Igloo Sandstone Admin
+    </ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="bg-light ion-padding">
+  <!-- Top Banner -->
+  <div class="welcome-banner">
+    <div class="banner-overlay"></div>
+    <div class="banner-content">
+      <ion-note class="banner-tag">Sandstone Apartment System</ion-note>
+      <h1>Dashboard Portal</h1>
+      <p>Operational summary for the current month: <strong>{{ currentMonth }}</strong></p>
+    </div>
+  </div>
+
+  <!-- KPI Cards -->
+  <ion-grid class="ion-no-padding ion-margin-bottom">
+    <ion-row *ngIf="summary">
+      <ion-col size="12" size-md="6" size-lg="3">
+        <ion-card class="kpi-card collected">
+          <div class="kpi-icon-wrapper">
+            <ion-icon name="cash-outline"></ion-icon>
+          </div>
+          <div class="kpi-data">
+            <span class="label">Total Collected</span>
+            <h2>Rs. {{ summary.totalCollected | number:'1.0-0' }}</h2>
+            <span class="subtext">Target: Rs. 84,000 ({{ paidPercent | number:'1.0-0' }}%)</span>
+          </div>
+        </ion-card>
+      </ion-col>
+
+      <ion-col size="12" size-md="6" size-lg="3">
+        <ion-card class="kpi-card pending">
+          <div class="kpi-icon-wrapper">
+            <ion-icon name="time-outline"></ion-icon>
+          </div>
+          <div class="kpi-data">
+            <span class="label">Pending Fees</span>
+            <h2>Rs. {{ summary.totalPending | number:'1.0-0' }}</h2>
+            <span class="subtext">{{ summary.pendingCount }} Flats Awaiting</span>
+          </div>
+        </ion-card>
+      </ion-col>
+
+      <ion-col size="12" size-md="6" size-lg="3">
+        <ion-card class="kpi-card overdue">
+          <div class="kpi-icon-wrapper">
+            <ion-icon name="alert-circle-outline"></ion-icon>
+          </div>
+          <div class="kpi-data">
+            <span class="label">Overdue Fees</span>
+            <h2>Rs. {{ summary.totalOverdue | number:'1.0-0' }}</h2>
+            <span class="subtext">{{ summary.overdueCount }} Flats Past Due</span>
+          </div>
+        </ion-card>
+      </ion-col>
+
+      <ion-col size="12" size-md="6" size-lg="3">
+        <ion-card class="kpi-card savings">
+          <div class="kpi-icon-wrapper">
+            <ion-icon name="wallet-outline"></ion-icon>
+          </div>
+          <div class="kpi-data">
+            <span class="label">Net Month Balance</span>
+            <h2 [ngClass]="summary.netBalance >= 0 ? 'text-success' : 'text-danger'">
+              Rs. {{ summary.netBalance | number:'1.0-0' }}
+            </h2>
+            <span class="subtext">Expenses: Rs. {{ summary.totalExpenses | number:'1.0-0' }}</span>
+          </div>
+        </ion-card>
+      </ion-col>
+    </ion-row>
+  </ion-grid>
+
+  <!-- Interactive SVG Analytics Charts -->
+  <ion-row>
+    <!-- Circular gauge for collections -->
+    <ion-col size="12" size-lg="5">
+      <ion-card class="analytics-card">
+        <ion-card-header>
+          <ion-card-subtitle>COLLECTION RATE</ion-card-subtitle>
+          <ion-card-title>Status Distribution</ion-card-title>
+        </ion-card-header>
+        <ion-card-content class="ion-text-center">
+          <div class="svg-donut-container">
+            <svg viewBox="0 0 42 42" class="donut-chart">
+              <circle class="donut-hole" cx="21" cy="21" r="15.91549430918954" fill="#ffffff"></circle>
+              <circle class="donut-ring" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#f1f3f5" stroke-width="4"></circle>
+              <!-- Filled segment representing Paid status -->
+              <circle class="donut-segment" cx="21" cy="21" r="15.91549430918954" 
+                      fill="transparent" stroke="#28a745" stroke-width="4"
+                      [attr.stroke-dasharray]="strokeDashArray" stroke-dashoffset="0"
+                      transform="rotate(-90 21 21)"></circle>
+            </svg>
+            <div class="donut-text">
+              <h3>{{ paidPercent | number:'1.0-0' }}%</h3>
+              <p>Paid</p>
+            </div>
+          </div>
+
+          <div class="donut-legend ion-margin-top" *ngIf="summary">
+            <div class="legend-item">
+              <div class="legend-color paid"></div>
+              <span>Paid ({{ summary.paidCount }})</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-color pending"></div>
+              <span>Pending ({{ summary.pendingCount }})</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-color overdue"></div>
+              <span>Overdue ({{ summary.overdueCount }})</span>
+            </div>
+          </div>
+        </ion-card-content>
+      </ion-card>
+    </ion-col>
+
+    <!-- Historical Inflow vs Outflow Bar Chart -->
+    <ion-col size="12" size-lg="7">
+      <ion-card class="analytics-card">
+        <ion-card-header>
+          <ion-card-subtitle>MONTHLY COMPARISON</ion-card-subtitle>
+          <ion-card-title>Inflows vs Outflows (Jan - Jun)</ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          <!-- SVG Bar Chart -->
+          <div class="svg-bar-container">
+            <svg class="bar-chart-svg" viewBox="0 0 320 160">
+              <!-- Y-axis reference lines -->
+              <line x1="30" y1="15" x2="310" y2="15" stroke="#e9ecef" stroke-dasharray="2" />
+              <line x1="30" y1="55" x2="310" y2="55" stroke="#e9ecef" stroke-dasharray="2" />
+              <line x1="30" y1="95" x2="310" y2="95" stroke="#e9ecef" stroke-dasharray="2" />
+              <line x1="30" y1="135" x2="310" y2="135" stroke="#dee2e6" stroke-width="1.5" />
+
+              <!-- Y-axis Labels (max val, 50%, 0) -->
+              <text x="5" y="20" fill="#868e96" font-size="8">100K</text>
+              <text x="5" y="75" fill="#868e96" font-size="8">50K</text>
+              <text x="5" y="135" fill="#868e96" font-size="8">0</text>
+
+              <!-- Bars rendering -->
+              <g *ngFor="let data of historicalData; let i = index">
+                <!-- Group offset: i * 46 + 40 -->
+                <!-- Inflow Bar (Greenish Blue) -->
+                <rect [attr.x]="i * 45 + 42" [attr.y]="getBarY(data.inflow, getMaxValue())"
+                      [attr.width]="13" [attr.height]="getBarHeight(data.inflow, getMaxValue())"
+                      rx="2" fill="url(#inflowGrad)" class="chart-bar" />
+                
+                <!-- Outflow Bar (Soft Red) -->
+                <rect [attr.x]="i * 45 + 57" [attr.y]="getBarY(data.outflow, getMaxValue())"
+                      [attr.width]="13" [attr.height]="getBarHeight(data.outflow, getMaxValue())"
+                      rx="2" fill="url(#outflowGrad)" class="chart-bar" />
+
+                <!-- X Axis Labels -->
+                <text [attr.x]="i * 45 + 56" y="150" fill="#495057" font-size="10" font-weight="600" text-anchor="middle">
+                  {{ data.label }}
+                </text>
+              </g>
+
+              <!-- Gradients Definition -->
+              <defs>
+                <linearGradient id="inflowGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#40c057" />
+                  <stop offset="100%" stop-color="#2b8a3e" />
+                </linearGradient>
+                <linearGradient id="outflowGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fa5252" />
+                  <stop offset="100%" stop-color="#c92a2a" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+
+          <div class="chart-legend ion-margin-top">
+            <div class="legend-item">
+              <div class="legend-color inflow"></div>
+              <span>Inflow (Maintenance Collected)</span>
+            </div>
+            <div class="legend-item">
+              <div class="legend-color outflow"></div>
+              <span>Outflow (Apartment Expenses)</span>
+            </div>
+          </div>
+        </ion-card-content>
+      </ion-card>
+    </ion-col>
+  </ion-row>
+
+  <!-- SMS Operations Center -->
+  <ion-card class="operations-card ion-margin-top" *ngIf="summary">
+    <ion-card-header>
+      <ion-card-subtitle>ADMIN AUTOMATIONS</ion-card-subtitle>
+      <ion-card-title>Payment Reminder Console</ion-card-title>
+    </ion-card-header>
+    <ion-card-content>
+      <p class="desc-text">
+        Residents must pay maintenance fees between the **1st and 10th of every month**.
+        Run automated reminders below for late payments.
+      </p>
+
+      <ion-grid class="ion-no-padding ion-margin-top">
+        <ion-row>
+          <ion-col size="12" size-md="6">
+            <div class="reminder-action bg-pending">
+              <div class="action-info">
+                <h3>Due Reminder SMS</h3>
+                <p>Send standard friendly reminders to houses that have not yet paid for June.</p>
+                <ion-badge color="warning" mode="ios">{{ summary.pendingCount }} Houses Awaiting</ion-badge>
+              </div>
+              <ion-button expand="block" (click)="sendBulkDueReminders()" [disabled]="summary.pendingCount === 0" color="warning" class="ion-margin-top">
+                <ion-icon name="mail-open-outline" slot="start"></ion-icon>
+                Broadcast Due SMS
+              </ion-button>
+            </div>
+          </ion-col>
+
+          <ion-col size="12" size-md="6">
+            <div class="reminder-action bg-overdue">
+              <div class="action-info">
+                <h3>Overdue Warning SMS</h3>
+                <p>Send high-priority warning reminders to houses whose payment is past the 10th due date.</p>
+                <ion-badge color="danger" mode="ios">{{ summary.overdueCount }} Houses Overdue</ion-badge>
+              </div>
+              <ion-button expand="block" (click)="sendBulkOverdueReminders()" [disabled]="summary.overdueCount === 0" color="danger" class="ion-margin-top">
+                <ion-icon name="alert-outline" slot="start"></ion-icon>
+                Broadcast Overdue SMS
+              </ion-button>
+            </div>
+          </ion-col>
+        </ion-row>
+      </ion-grid>
+    </ion-card-content>
+  </ion-card>
+
+  <!-- Apartment Structure Summary Info -->
+  <div class="info-footer ion-text-center ion-margin-top">
+    <p class="text-muted">Igloo's Sandstone Apartment • 28 Houses • Flats: A4, B4, C4, D4, E4, F4, G4</p>
+  </div>
+</ion-content>
+
+<style>
+.bg-light {
+  --background: #f8f9fa;
+}
+.welcome-banner {
+  position: relative;
+  background: linear-gradient(135deg, #1a252c, #343a40);
+  color: white;
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+.banner-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: radial-gradient(circle at top right, rgba(66, 99, 235, 0.25), transparent);
+  z-index: 1;
+}
+.banner-content {
+  position: relative;
+  z-index: 2;
+}
+.banner-tag {
+  background: rgba(255, 255, 255, 0.15);
+  color: #dee2e6;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  display: inline-block;
+  margin-bottom: 12px;
+}
+.banner-content h1 {
+  margin: 0 0 6px 0;
+  font-weight: 800;
+  font-size: 26px;
+}
+.banner-content p {
+  margin: 0;
+  color: #adb5bd;
+  font-size: 14px;
+}
+.kpi-card {
+  border-radius: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+  margin: 8px 4px;
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  background: white;
+  border: 1px solid rgba(0, 0, 0, 0.02);
+}
+.kpi-icon-wrapper {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  margin-right: 16px;
+}
+.collected .kpi-icon-wrapper {
+  background: rgba(40, 167, 69, 0.1);
+  color: #28a745;
+}
+.pending .kpi-icon-wrapper {
+  background: rgba(247, 103, 7, 0.1);
+  color: #f76707;
+}
+.overdue .kpi-icon-wrapper {
+  background: rgba(220, 53, 69, 0.1);
+  color: #dc3545;
+}
+.savings .kpi-icon-wrapper {
+  background: rgba(66, 99, 235, 0.1);
+  color: #4263eb;
+}
+.kpi-data {
+  display: flex;
+  flex-direction: column;
+}
+.kpi-data .label {
+  font-size: 11px;
+  color: #868e96;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.kpi-data h2 {
+  margin: 4px 0;
+  font-weight: 800;
+  font-size: 20px;
+  color: #212529;
+}
+.kpi-data .subtext {
+  font-size: 11px;
+  color: #6c757d;
+}
+
+.text-success { color: #28a745; }
+.text-danger { color: #dc3545; }
+
+/* Analytics Card */
+.analytics-card {
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.04);
+  background: white;
+  margin: 8px 4px;
+  border: 1px solid rgba(0, 0, 0, 0.02);
+}
+.svg-donut-container {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  margin: 20px auto;
+}
+.donut-chart {
+  width: 100%;
+  height: 100%;
+}
+.donut-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.donut-text h3 {
+  margin: 0;
+  font-weight: 800;
+  font-size: 24px;
+  color: #212529;
+}
+.donut-text p {
+  margin: 0;
+  font-size: 11px;
+  color: #868e96;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.donut-legend {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: #495057;
+}
+.legend-color {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+.legend-color.paid { background: #28a745; }
+.legend-color.pending { background: #ffc107; }
+.legend-color.overdue { background: #dc3545; }
+
+/* SVG Bar Chart */
+.svg-bar-container {
+  width: 100%;
+  padding: 10px 0;
+}
+.bar-chart-svg {
+  width: 100%;
+  height: 100%;
+}
+.chart-bar {
+  transition: height 0.5s ease, y 0.5s ease;
+  cursor: pointer;
+}
+.chart-bar:hover {
+  opacity: 0.85;
+}
+.chart-legend {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+.legend-color.inflow { background: #40c057; }
+.legend-color.outflow { background: #fa5252; }
+
+/* Operations Console */
+.operations-card {
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.04);
+  background: white;
+  margin: 16px 4px;
+  border: 1px solid rgba(0, 0, 0, 0.02);
+}
+.desc-text {
+  font-size: 13px;
+  color: #495057;
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+.reminder-action {
+  padding: 16px;
+  border-radius: 12px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 6px 0;
+}
+.reminder-action.bg-pending {
+  background: rgba(255, 193, 7, 0.05);
+  border: 1px solid rgba(255, 193, 7, 0.15);
+}
+.reminder-action.bg-overdue {
+  background: rgba(220, 53, 69, 0.05);
+  border: 1px solid rgba(220, 53, 69, 0.15);
+}
+.action-info h3 {
+  margin: 0 0 6px 0;
+  font-weight: 700;
+  font-size: 15px;
+  color: #212529;
+}
+.action-info p {
+  font-size: 12px;
+  color: #495057;
+  margin: 0 0 10px 0;
+  line-height: 1.4;
+}
+.info-footer p {
+  font-size: 11px;
+}
+</style>

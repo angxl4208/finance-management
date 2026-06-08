@@ -1,0 +1,622 @@
+<ion-header [translucent]="true">
+  <ion-toolbar color="primary">
+    <ion-title>
+      Resident Directory & Payments
+    </ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="bg-light">
+  <!-- Search & Filter Controls -->
+  <div class="search-container ion-padding-horizontal ion-padding-top">
+    <ion-searchbar [(ngModel)]="searchTerm" (ionInput)="applyFilters()" placeholder="Search Flat, Owner name or Phone..."></ion-searchbar>
+    
+    <ion-grid class="ion-no-padding filters-grid">
+      <ion-row>
+        <ion-col size="6" class="ion-no-padding ion-padding-end">
+          <ion-item lines="none" class="filter-item">
+            <ion-label>Status</ion-label>
+            <ion-select [(ngModel)]="statusFilter" (ionChange)="applyFilters()" interface="popover">
+              <ion-select-option value="All">All Statuses</ion-select-option>
+              <ion-select-option value="Paid">Paid</ion-select-option>
+              <ion-select-option value="Pending">Pending</ion-select-option>
+              <ion-select-option value="Overdue">Overdue</ion-select-option>
+            </ion-select>
+          </ion-item>
+        </ion-col>
+        <ion-col size="6" class="ion-no-padding">
+          <ion-item lines="none" class="filter-item">
+            <ion-label>Mode</ion-label>
+            <ion-select [(ngModel)]="methodFilter" (ionChange)="applyFilters()" interface="popover">
+              <ion-select-option value="All">All Modes</ion-select-option>
+              <ion-select-option value="Bank Transfer">Bank Transfer</ion-select-option>
+              <ion-select-option value="Cash">Cash</ion-select-option>
+            </ion-select>
+          </ion-item>
+        </ion-col>
+      </ion-row>
+    </ion-grid>
+  </div>
+
+  <!-- Residents Directory list -->
+  <div class="directory-container ion-padding-horizontal">
+    <div class="directory-header">
+      <span class="text-muted">Houses Found: {{ filteredResidents.length }} of 28</span>
+    </div>
+
+    <!-- Cards list -->
+    <div *ngFor="let resident of filteredResidents" class="flat-card" [ngClass]="{'expanded': expandedFlat === resident.flatNumber}">
+      
+      <!-- Card Summary Header -->
+      <div class="flat-card-summary" (click)="toggleExpandFlat(resident.flatNumber)">
+        <div class="avatar" [ngClass]="resident.paymentStatus.toLowerCase()">
+          {{ getFlatOwnerInitials(resident.ownerName) }}
+        </div>
+        <div class="info">
+          <div class="flat-num-row">
+            <span class="flat-num">{{ resident.flatNumber }}</span>
+            <span class="method-badge" [ngClass]="resident.paymentMethod.toLowerCase().replace(' ', '-')">
+              {{ resident.paymentMethod }}
+            </span>
+          </div>
+          <span class="owner-name">{{ resident.ownerName }}</span>
+        </div>
+        <div class="status-action">
+          <ion-badge [color]="getStatusBadgeColor(resident.paymentStatus)">
+            {{ resident.paymentStatus }}
+          </ion-badge>
+          <ion-icon [name]="expandedFlat === resident.flatNumber ? 'chevron-up-outline' : 'chevron-down-outline'" class="arrow-icon"></ion-icon>
+        </div>
+      </div>
+
+      <!-- Expanded Detail Panel -->
+      <div class="flat-card-detail" *ngIf="expandedFlat === resident.flatNumber">
+        
+        <!-- EDIT STATE -->
+        <div *ngIf="editingFlat === resident.flatNumber" class="edit-panel animate__animated animate__fadeIn">
+          <h5>Edit Owner Details</h5>
+          <ion-list lines="none">
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Owner Full Name</ion-label>
+              <ion-input [(ngModel)]="editName" type="text" placeholder="Full Name"></ion-input>
+            </ion-item>
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Mobile Number</ion-label>
+              <ion-input [(ngModel)]="editMobile" type="tel" placeholder="Mobile No"></ion-input>
+            </ion-item>
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Default Payment Mode</ion-label>
+              <ion-select [(ngModel)]="editMethod" interface="popover">
+                <ion-select-option value="Bank Transfer">Bank Transfer</ion-select-option>
+                <ion-select-option value="Cash">Cash</ion-select-option>
+              </ion-select>
+            </ion-item>
+          </ion-list>
+          <div class="edit-buttons">
+            <ion-button size="small" fill="outline" color="medium" (click)="cancelEdit()">Cancel</ion-button>
+            <ion-button size="small" color="primary" (click)="saveResidentEdit(resident)">Save Changes</ion-button>
+          </div>
+        </div>
+
+        <!-- VIEW STATE (DEFAULT) -->
+        <div *ngIf="editingFlat !== resident.flatNumber" class="view-panel animate__animated animate__fadeIn">
+          
+          <!-- Quick Contact info and Edit Trigger -->
+          <div class="detail-contact-row">
+            <div>
+              <p><strong>Mobile:</strong> {{ resident.mobileNumber }}</p>
+              <p><strong>Due Fees:</strong> <span [ngClass]="resident.dueAmount > 0 ? 'text-danger' : 'text-success'">Rs. {{ resident.dueAmount }}</span></p>
+            </div>
+            <ion-button size="small" fill="outline" color="primary" (click)="startEdit(resident)">
+              <ion-icon name="create-outline" slot="icon-only"></ion-icon>
+            </ion-button>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Section Tabs (Record Payment | SMS reminders | History) -->
+          <ion-segment value="pay" #expandedSegment>
+            <ion-segment-button value="pay">
+              <ion-label>Collect</ion-label>
+            </ion-segment-button>
+            <ion-segment-button value="sms">
+              <ion-label>SMS</ion-label>
+            </ion-segment-button>
+            <ion-segment-button value="history">
+              <ion-label>History</ion-label>
+            </ion-segment-button>
+          </ion-segment>
+
+          <!-- COLLECT TAB -->
+          <div *ngIf="expandedSegment.value === 'pay'" class="tab-content">
+            <div *ngIf="resident.paymentStatus === 'Paid'" class="paid-success-alert">
+              <ion-icon name="checkmark-circle-outline"></ion-icon>
+              <p>Maintenance fee for this month is fully paid!</p>
+            </div>
+            
+            <div *ngIf="resident.paymentStatus !== 'Paid'" class="collect-form">
+              <ion-list lines="none">
+                <ion-item class="edit-input-item">
+                  <ion-label position="stacked">Payment Mode</ion-label>
+                  <ion-select [(ngModel)]="payMethod" interface="popover">
+                    <ion-select-option value="Bank Transfer">Bank Transfer</ion-select-option>
+                    <ion-select-option value="Cash">Cash</ion-select-option>
+                  </ion-select>
+                </ion-item>
+                <ion-item class="edit-input-item">
+                  <ion-label position="stacked">Amount Paid (Rs.)</ion-label>
+                  <ion-input [(ngModel)]="payAmount" type="number"></ion-input>
+                </ion-item>
+              </ion-list>
+              <ion-button expand="block" color="success" size="small" (click)="submitPayment(resident)">
+                <ion-icon name="checkmark-done-outline" slot="start"></ion-icon>
+                Confirm Collection
+              </ion-button>
+            </div>
+          </div>
+
+          <!-- SMS REMINDER TAB -->
+          <div *ngIf="expandedSegment.value === 'sms'" class="tab-content">
+            <div class="reminder-triggers">
+              <ion-button size="small" fill="outline" color="warning" [disabled]="resident.paymentStatus === 'Paid'" (click)="triggerReminder(resident, 'Due Reminder')">
+                Send Due Alert
+              </ion-button>
+              <ion-button size="small" fill="outline" color="danger" [disabled]="resident.paymentStatus !== 'Overdue'" (click)="triggerReminder(resident, 'Overdue Reminder')">
+                Send Overdue Warning
+              </ion-button>
+            </div>
+            
+            <div class="custom-sms-form ion-margin-top">
+              <p class="text-muted block-p">Send Custom SMS Announcement:</p>
+              <ion-textarea [(ngModel)]="smsMessage" placeholder="Type message for this flat owner..." rows="2" class="sms-textarea"></ion-textarea>
+              <ion-button expand="block" size="small" color="secondary" [disabled]="!smsMessage.trim()" (click)="sendManualSMS(resident)">
+                <ion-icon name="send-outline" slot="start"></ion-icon>
+                Send Message
+              </ion-button>
+            </div>
+          </div>
+
+          <!-- HISTORY TAB -->
+          <div *ngIf="expandedSegment.value === 'history'" class="tab-content">
+            <div class="history-list">
+              <div *ngFor="let record of resident.paymentHistory" class="history-item" (click)="openReceipt(record)">
+                <div class="history-main">
+                  <strong>{{ record.month }}</strong>
+                  <span>Rs. {{ record.amount }}</span>
+                </div>
+                <div class="history-details">
+                  <span class="method">{{ record.paymentMethod }}</span>
+                  <span class="receipt-link">Receipt: {{ record.receiptNumber }}</span>
+                </div>
+              </div>
+              <p *ngIf="resident.paymentHistory.length === 0" class="text-muted ion-text-center">No payment history available.</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+    
+    <div *ngIf="filteredResidents.length === 0" class="empty-state ion-text-center ion-padding">
+      <ion-icon name="search-outline" color="medium"></ion-icon>
+      <p>No residents found matching the filters.</p>
+    </div>
+  </div>
+
+  <!-- RECEIPT MODAL -->
+  <ion-modal [isOpen]="showReceiptModal" (didDismiss)="closeReceipt()" class="receipt-modal">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar color="dark">
+          <ion-title>Maintenance Receipt</ion-title>
+          <ion-buttons slot="end">
+            <ion-button (click)="closeReceipt()">Close</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      
+      <ion-content class="receipt-modal-content ion-padding">
+        <div class="receipt-box" *ngIf="activeReceipt">
+          <div class="receipt-header">
+            <div class="logo-area">
+              <ion-icon name="business-outline" color="primary"></ion-icon>
+              <h2>IGLOO SANDSTONE</h2>
+            </div>
+            <div class="doc-title">
+              <span>PAYMENT RECEIPT</span>
+              <strong>{{ activeReceipt.receiptNumber }}</strong>
+            </div>
+          </div>
+
+          <div class="receipt-body">
+            <div class="receipt-row">
+              <span class="label">Date Issued</span>
+              <span class="value">{{ activeReceipt.paidDate }}</span>
+            </div>
+            <div class="receipt-row">
+              <span class="label">Received From</span>
+              <span class="value font-bold">{{ getOwnerNameByReceipt(activeReceipt.receiptNumber) }}</span>
+            </div>
+            <div class="receipt-row">
+              <span class="label">Flat Number</span>
+              <span class="value font-bold">{{ getFlatNumberByReceipt(activeReceipt.receiptNumber) }}</span>
+            </div>
+            <div class="receipt-row">
+              <span class="label">Billing Month</span>
+              <span class="value">{{ activeReceipt.month }}</span>
+            </div>
+            <div class="receipt-row">
+              <span class="label">Payment Mode</span>
+              <span class="value">{{ activeReceipt.paymentMethod }}</span>
+            </div>
+
+            <div class="receipt-divider"></div>
+
+            <div class="receipt-row amount-row">
+              <span class="label">Total Amount Paid</span>
+              <span class="value amount">Rs. {{ activeReceipt.amount | number:'1.2-2' }}</span>
+            </div>
+          </div>
+
+          <div class="receipt-footer">
+            <p>Thank you for your prompt maintenance payment. This is a computer-generated receipt, no signature is required.</p>
+            <div class="seal">
+              <ion-icon name="shield-checkmark-outline"></ion-icon>
+              <span>Verified Paid</span>
+            </div>
+          </div>
+        </div>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+
+</ion-content>
+
+<style>
+.bg-light {
+  --background: #f8f9fa;
+}
+.search-container {
+  background: white;
+  border-bottom: 1px solid #e9ecef;
+}
+.filters-grid {
+  margin-top: 4px;
+  margin-bottom: 12px;
+}
+.filter-item {
+  --background: #f1f3f5;
+  border-radius: 8px;
+  font-size: 13px;
+  --padding-start: 10px;
+}
+.filter-item ion-label {
+  font-weight: 700;
+  color: #495057;
+}
+.directory-container {
+  margin-top: 10px;
+}
+.directory-header {
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.flat-card {
+  background: white;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  border: 1px solid #e9ecef;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+  transition: all 0.3s ease;
+}
+.flat-card.expanded {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+  border-color: #adb5bd;
+}
+.flat-card-summary {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  cursor: pointer;
+}
+.avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  color: white;
+  margin-right: 12px;
+}
+.avatar.paid { background: #28a745; }
+.avatar.pending { background: #f39c12; }
+.avatar.overdue { background: #dc3545; }
+
+.info {
+  flex-grow: 1;
+}
+.flat-num-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.flat-num {
+  font-weight: 700;
+  font-size: 15px;
+  color: #212529;
+}
+.method-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.method-badge.bank-transfer {
+  background: rgba(102, 16, 242, 0.1);
+  color: #6610f2;
+}
+.method-badge.cash {
+  background: rgba(253, 126, 20, 0.1);
+  color: #fd7e14;
+}
+.owner-name {
+  font-size: 13px;
+  color: #6c757d;
+  display: block;
+}
+.status-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.arrow-icon {
+  font-size: 16px;
+  color: #868e96;
+}
+
+.flat-card-detail {
+  border-top: 1px solid #f1f3f5;
+  padding: 12px;
+  background: #fdfdfd;
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+.detail-contact-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.detail-contact-row p {
+  margin: 3px 0;
+}
+.text-success { color: #28a745; }
+.text-danger { color: #dc3545; }
+.divider {
+  height: 1px;
+  background: #dee2e6;
+  margin: 10px 0;
+}
+
+/* Tabs & forms inside card */
+.tab-content {
+  padding-top: 12px;
+}
+.edit-panel h5 {
+  margin: 0 0 10px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.edit-input-item {
+  --background: #f8f9fa;
+  border-radius: 6px;
+  border: 1px solid #dee2e6;
+  margin-bottom: 8px;
+  font-size: 15px;
+  --padding-start: 10px;
+  --color: #000000;
+  color: #000000;
+}
+.edit-input-item ion-label {
+  font-weight: 700;
+  color: #000000;
+  font-size: 14px;
+}
+.edit-input-item ion-input, .edit-input-item ion-select {
+  --color: #000000;
+  color: #000000;
+}
+.edit-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.paid-success-alert {
+  display: flex;
+  align-items: center;
+  background: rgba(40, 167, 69, 0.08);
+  border: 1px solid rgba(40, 167, 69, 0.15);
+  color: #28a745;
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.paid-success-alert ion-icon {
+  font-size: 20px;
+  margin-right: 8px;
+}
+.paid-success-alert p {
+  margin: 0;
+  font-weight: 600;
+}
+.reminder-triggers {
+  display: flex;
+  gap: 8px;
+}
+.block-p {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.sms-textarea {
+  --background: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 6px;
+  margin-bottom: 8px;
+  --color: #000000;
+  color: #000000;
+}
+.history-list {
+  max-height: 150px;
+  overflow-y: auto;
+}
+.history-item {
+  background: #f8f9fa;
+  padding: 8px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  border: 1px solid #e9ecef;
+  cursor: pointer;
+}
+.history-item:hover {
+  background: #f1f3f5;
+}
+.history-main {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #212529;
+}
+.history-details {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #6c757d;
+  margin-top: 3px;
+}
+.receipt-link {
+  color: #4263eb;
+  text-decoration: underline;
+  font-weight: 600;
+}
+.empty-state {
+  margin-top: 40px;
+}
+.empty-state ion-icon {
+  font-size: 48px;
+}
+
+/* Receipt Modal Styles */
+.receipt-box {
+  background: white;
+  border: 1px dashed #ced4da;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+.receipt-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #212529;
+  padding-bottom: 12px;
+}
+.logo-area {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.logo-area ion-icon {
+  font-size: 28px;
+}
+.logo-area h2 {
+  font-size: 16px;
+  font-weight: 800;
+  margin: 0;
+  color: #212529;
+}
+.doc-title {
+  text-align: right;
+}
+.doc-title span {
+  font-size: 10px;
+  color: #868e96;
+  font-weight: 700;
+  display: block;
+}
+.doc-title strong {
+  font-size: 14px;
+  color: #dc3545;
+}
+.receipt-body {
+  padding: 16px 0;
+}
+.receipt-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.receipt-row .label {
+  color: #6c757d;
+}
+.receipt-row .value {
+  color: #212529;
+  text-align: right;
+}
+.font-bold {
+  font-weight: 700;
+}
+.receipt-divider {
+  height: 1px;
+  background: #dee2e6;
+  margin: 12px 0;
+}
+.amount-row {
+  align-items: center;
+}
+.amount-row .amount {
+  font-size: 18px;
+  font-weight: 800;
+  color: #28a745;
+}
+.receipt-footer {
+  border-top: 1px solid #dee2e6;
+  padding-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.receipt-footer p {
+  font-size: 10px;
+  color: #868e96;
+  max-width: 70%;
+  margin: 0;
+  line-height: 1.3;
+}
+.seal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #28a745;
+  border: 1px solid #28a745;
+  padding: 4px 10px;
+  border-radius: 4px;
+  transform: rotate(-5deg);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.seal ion-icon {
+  font-size: 16px;
+}
+</style>

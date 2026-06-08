@@ -1,0 +1,583 @@
+<ion-header [translucent]="true">
+  <ion-toolbar color="primary">
+    <ion-title>
+      Reports & Communications
+    </ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="ion-padding bg-light">
+  <!-- Segment controller to toggle between Reports and Broadcasts -->
+  <ion-segment value="reports" #segment>
+    <ion-segment-button value="reports">
+      <ion-icon name="document-text-outline"></ion-icon>
+      <ion-label>Financial Reports</ion-label>
+    </ion-segment-button>
+    <ion-segment-button value="broadcasts">
+      <ion-icon name="megaphone-outline"></ion-icon>
+      <ion-label>SMS Broadcast</ion-label>
+    </ion-segment-button>
+  </ion-segment>
+
+  <!-- Financial Reports Panel -->
+  <div *ngIf="segment.value === 'reports'" class="animate__animated animate__fadeIn">
+    
+    <!-- Monthly Report Card -->
+    <ion-card class="report-card">
+      <ion-card-header>
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <ion-card-subtitle>MONTHLY STATEMENT</ion-card-subtitle>
+            <ion-card-title>Monthly Summary</ion-card-title>
+          </div>
+          <ion-item lines="none" class="month-select-item">
+            <ion-select [(ngModel)]="selectedMonth" (ionChange)="onMonthChange()" interface="popover">
+              <ion-select-option *ngFor="let m of monthsList" [value]="m">{{ m }}</ion-select-option>
+            </ion-select>
+          </ion-item>
+        </div>
+      </ion-card-header>
+
+      <ion-card-content *ngIf="monthlyReport">
+        <!-- Collection Progress Gauge/Bar -->
+        <div class="stat-progress-container ion-margin-bottom">
+          <div class="progress-labels">
+            <span>Maintenance Fee Collection</span>
+            <strong>Rs. {{ monthlyReport.totalCollected | number:'1.0-0' }} / Rs. 84,000</strong>
+          </div>
+          <ion-progress-bar [value]="monthlyReport.totalCollected / 84000" color="success" class="custom-progress"></ion-progress-bar>
+          <div class="progress-details">
+            <span>{{ (monthlyReport.totalCollected / 84000) * 100 | number:'1.0-0' }}% Collected</span>
+            <span>{{ monthlyReport.paidCount }} of 28 Flats Paid</span>
+          </div>
+        </div>
+
+        <ion-grid class="stats-grid">
+          <ion-row>
+            <ion-col size="6">
+              <div class="mini-stat-card bg-pending">
+                <ion-icon name="time-outline" color="warning"></ion-icon>
+                <span class="stat-title">Pending Fees</span>
+                <span class="stat-value text-warning">Rs. {{ monthlyReport.totalPending | number:'1.0-0' }}</span>
+                <span class="stat-subtitle">{{ monthlyReport.pendingCount }} Flats Pending</span>
+              </div>
+            </ion-col>
+            <ion-col size="6">
+              <div class="mini-stat-card bg-overdue">
+                <ion-icon name="alert-circle-outline" color="danger"></ion-icon>
+                <span class="stat-title">Overdue Fees</span>
+                <span class="stat-value text-danger">Rs. {{ monthlyReport.totalOverdue | number:'1.0-0' }}</span>
+                <span class="stat-subtitle">{{ monthlyReport.overdueCount }} Flats Overdue</span>
+              </div>
+            </ion-col>
+          </ion-row>
+          <ion-row>
+            <ion-col size="6">
+              <div class="mini-stat-card bg-expense">
+                <ion-icon name="trending-down-outline" color="medium"></ion-icon>
+                <span class="stat-title">Total Expenses</span>
+                <span class="stat-value">Rs. {{ monthlyReport.totalExpenses | number:'1.0-0' }}</span>
+                <span class="stat-subtitle">Fixed + Dynamic</span>
+              </div>
+            </ion-col>
+            <ion-col size="6">
+              <div class="mini-stat-card" [ngClass]="monthlyReport.netBalance >= 0 ? 'bg-success-light' : 'bg-danger-light'">
+                <ion-icon [name]="monthlyReport.netBalance >= 0 ? 'trending-up-outline' : 'trending-down-outline'" 
+                          [color]="monthlyReport.netBalance >= 0 ? 'success' : 'danger'"></ion-icon>
+                <span class="stat-title">Net Balance</span>
+                <span class="stat-value" [ngClass]="monthlyReport.netBalance >= 0 ? 'text-success' : 'text-danger'">
+                  Rs. {{ monthlyReport.netBalance | number:'1.0-0' }}
+                </span>
+                <span class="stat-subtitle">Net Savings</span>
+              </div>
+            </ion-col>
+          </ion-row>
+        </ion-grid>
+
+        <!-- Expenses breakdown for month -->
+        <h5 class="section-title ion-margin-top">Monthly Expense Details</h5>
+        <ion-list lines="full">
+          <ion-item *ngFor="let exp of monthlyReport.expensesList">
+            <ion-label>
+              <h3>{{ exp.category }}</h3>
+              <p>{{ exp.description }}</p>
+              <p class="text-muted">{{ exp.date | date:'dd MMM yyyy' }} • <span class="badge">{{ exp.type }}</span></p>
+            </ion-label>
+            <ion-note slot="end" color="dark" class="expense-amount">
+              -Rs. {{ exp.amount | number:'1.0-0' }}
+            </ion-note>
+          </ion-item>
+          <ion-item *ngIf="monthlyReport.expensesList.length === 0">
+            <ion-label class="ion-text-center text-muted">No expenses recorded for this month.</ion-label>
+          </ion-item>
+        </ion-list>
+      </ion-card-content>
+    </ion-card>
+
+    <!-- Annual Report Card -->
+    <ion-card class="report-card">
+      <ion-card-header>
+        <ion-card-subtitle>FINANCIAL YEAR 2026</ion-card-subtitle>
+        <ion-card-title>Annual Summary</ion-card-title>
+      </ion-card-header>
+      <ion-card-content *ngIf="annualReport">
+        <ion-grid>
+          <ion-row>
+            <ion-col size="12">
+              <div class="annual-summary-header">
+                <div>
+                  <span class="text-muted">Total Collections (YTD)</span>
+                  <h2>Rs. {{ annualReport.totalCollected | number:'1.0-0' }}</h2>
+                </div>
+                <div class="ion-text-right">
+                  <span class="text-muted">Projected (12 Months)</span>
+                  <h4>Rs. {{ annualReport.projectedCollection | number:'1.0-0' }}</h4>
+                </div>
+              </div>
+            </ion-col>
+          </ion-row>
+        </ion-grid>
+
+        <h5 class="section-title ion-margin-top">Annual Outflow Breakdown</h5>
+        <ion-grid class="annual-breakdown-grid">
+          <ion-row>
+            <ion-col size="6">
+              <div class="breakdown-item">
+                <div class="breakdown-color fixed-color"></div>
+                <div class="breakdown-text">
+                  <span class="title">Fixed Costs</span>
+                  <strong class="value">Rs. {{ annualReport.fixedExpensesTotal | number:'1.0-0' }}</strong>
+                </div>
+              </div>
+            </ion-col>
+            <ion-col size="6">
+              <div class="breakdown-item">
+                <div class="breakdown-color eb-color"></div>
+                <div class="breakdown-text">
+                  <span class="title">EB Costs</span>
+                  <strong class="value">Rs. {{ annualReport.ebExpensesTotal | number:'1.0-0' }}</strong>
+                </div>
+              </div>
+            </ion-col>
+          </ion-row>
+          <ion-row>
+            <ion-col size="6">
+              <div class="breakdown-item">
+                <div class="breakdown-color lift-color"></div>
+                <div class="breakdown-text">
+                  <span class="title">Lift Maintenance</span>
+                  <strong class="value">Rs. {{ annualReport.liftExpensesTotal | number:'1.0-0' }}</strong>
+                </div>
+              </div>
+            </ion-col>
+            <ion-col size="6">
+              <div class="breakdown-item">
+                <div class="breakdown-color var-color"></div>
+                <div class="breakdown-text">
+                  <span class="title">Variable Costs</span>
+                  <strong class="value">Rs. {{ annualReport.variableExpensesTotal | number:'1.0-0' }}</strong>
+                </div>
+              </div>
+            </ion-col>
+          </ion-row>
+        </ion-grid>
+
+        <div class="divider ion-margin-vertical"></div>
+
+        <div class="annual-total-row">
+          <div class="total-item">
+            <span class="text-muted">Total Expenses (YTD)</span>
+            <h3 class="text-danger">-Rs. {{ annualReport.totalExpenses | number:'1.0-0' }}</h3>
+          </div>
+          <div class="total-item ion-text-right">
+            <span class="text-muted">Net Cumulative Savings</span>
+            <h3 [ngClass]="annualReport.netBalance >= 0 ? 'text-success' : 'text-danger'">
+              Rs. {{ annualReport.netBalance | number:'1.0-0' }}
+            </h3>
+          </div>
+        </div>
+      </ion-card-content>
+    </ion-card>
+  </div>
+
+  <!-- SMS Broadcast & Communications Panel -->
+  <div *ngIf="segment.value === 'broadcasts'" class="animate__animated animate__fadeIn">
+    
+    <!-- Send Broadcast Form -->
+    <ion-card class="broadcast-card">
+      <ion-card-header>
+        <ion-card-subtitle>ADMIN COMMUNICATIONS</ion-card-subtitle>
+        <ion-card-title>Send SMS Broadcast</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <!-- Templates quick chips -->
+        <span class="text-muted ion-margin-bottom block-span">Select SMS Template:</span>
+        <div class="template-chips ion-margin-bottom">
+          <ion-chip (click)="selectTemplate('due')" color="warning">
+            <ion-icon name="alarm-outline"></ion-icon>
+            <ion-label>Due Reminder</ion-label>
+          </ion-chip>
+          <ion-chip (click)="selectTemplate('overdue')" color="danger">
+            <ion-icon name="warning-outline"></ion-icon>
+            <ion-label>Overdue Alert</ion-label>
+          </ion-chip>
+          <ion-chip (click)="selectTemplate('announcement')" color="primary">
+            <ion-icon name="megaphone-outline"></ion-icon>
+            <ion-label>Lift Service</ion-label>
+          </ion-chip>
+          <ion-chip (click)="selectTemplate('emergency')" color="danger">
+            <ion-icon name="water-outline"></ion-icon>
+            <ion-label>Water Outage</ion-label>
+          </ion-chip>
+        </div>
+
+        <ion-list lines="none">
+          <ion-item class="input-item ion-margin-bottom">
+            <ion-label position="stacked">Broadcast Category</ion-label>
+            <ion-select [(ngModel)]="broadcastType" interface="popover" placeholder="Select Type">
+              <ion-select-option value="Announcement">Apartment Announcement (Normal)</ion-select-option>
+              <ion-select-option value="Emergency">Emergency Notice (High Priority)</ion-select-option>
+            </ion-select>
+          </ion-item>
+
+          <ion-item class="input-item ion-margin-bottom">
+            <ion-label position="stacked">Target Audience</ion-label>
+            <ion-select [(ngModel)]="broadcastTarget" interface="popover" placeholder="Select Audience">
+              <ion-select-option value="All">All 28 Houses</ion-select-option>
+              <ion-select-option value="Unpaid">Unpaid / Pending Houses Only</ion-select-option>
+            </ion-select>
+          </ion-item>
+
+          <ion-item class="input-item ion-margin-bottom">
+            <ion-label position="stacked">Message (SMS Body)</ion-label>
+            <ion-textarea rows="4" [(ngModel)]="broadcastMessage" placeholder="Type your broadcast message here..."></ion-textarea>
+          </ion-item>
+        </ion-list>
+
+        <ion-button expand="block" (click)="sendBroadcast()" [disabled]="!broadcastMessage.trim()" color="primary" class="ion-margin-top">
+          <ion-icon name="send-outline" slot="start"></ion-icon>
+          Send SMS Notification(s)
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+
+    <!-- SMS Logs -->
+    <h5 class="section-title ion-margin-start ion-margin-top">SMS Notifications Dispatch Logs</h5>
+    <ion-list class="sms-log-list" lines="full">
+      <ion-item *ngFor="let log of notifications">
+        <ion-icon [name]="getNotificationIcon(log.type)" [color]="getNotificationColor(log.type)" slot="start" class="sms-log-icon"></ion-icon>
+        <ion-label class="ion-text-wrap">
+          <div class="sms-log-header">
+            <strong>Flat: {{ log.flatNumber }} ({{ log.ownerName }})</strong>
+            <span class="sms-time">{{ log.timestamp }}</span>
+          </div>
+          <p class="sms-message">{{ log.message }}</p>
+          <div class="sms-footer">
+            <span class="sms-badge" [ngClass]="log.type.toLowerCase().replace(' ', '-')">{{ log.type }}</span>
+            <ion-badge color="success" mode="ios">Delivered</ion-badge>
+          </div>
+        </ion-label>
+      </ion-item>
+      <ion-item *ngIf="notifications.length === 0">
+        <ion-label class="ion-text-center text-muted">No SMS history recorded yet.</ion-label>
+      </ion-item>
+    </ion-list>
+  </div>
+</ion-content>
+
+<style>
+.bg-light {
+  --background: #f8f9fa;
+}
+.report-card {
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  margin: 16px 0;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+.month-select-item {
+  --background: #f1f3f5;
+  border-radius: 8px;
+  max-width: 150px;
+  font-size: 14px;
+  font-weight: 600;
+  --padding-start: 10px;
+}
+.stat-progress-container {
+  background: #f8f9fa;
+  padding: 16px;
+  border-radius: 12px;
+}
+.progress-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.custom-progress {
+  height: 8px;
+  border-radius: 4px;
+}
+.progress-details {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #6c757d;
+}
+.stats-grid {
+  padding: 0;
+}
+.stats-grid ion-row {
+  margin: 0 -4px;
+}
+.stats-grid ion-col {
+  padding: 4px;
+}
+.mini-stat-card {
+  padding: 12px;
+  border-radius: 12px;
+  background: #f1f3f5;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.mini-stat-card ion-icon {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+.stat-title {
+  font-size: 11px;
+  color: #6c757d;
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+.stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 2px 0;
+}
+.stat-subtitle {
+  font-size: 10px;
+  color: #868e96;
+}
+.bg-pending {
+  background: rgba(255, 193, 7, 0.08);
+}
+.bg-overdue {
+  background: rgba(220, 53, 69, 0.08);
+}
+.bg-expense {
+  background: rgba(108, 117, 125, 0.08);
+}
+.bg-success-light {
+  background: rgba(40, 167, 69, 0.08);
+}
+.bg-danger-light {
+  background: rgba(220, 53, 69, 0.08);
+}
+.text-success {
+  color: #28a745;
+}
+.text-danger {
+  color: #dc3545;
+}
+.text-warning {
+  color: #f39c12;
+}
+.section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #495057;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 16px 0 8px 0;
+}
+.expense-amount {
+  font-weight: 700;
+  font-size: 14px;
+  color: #dc3545;
+}
+.badge {
+  background: #e9ecef;
+  color: #495057;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+}
+.annual-summary-header {
+  background: linear-gradient(135deg, #4263eb, #3b5bdb);
+  color: white;
+  padding: 20px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 12px rgba(66, 99, 235, 0.2);
+}
+.annual-summary-header h2 {
+  margin: 4px 0 0 0;
+  font-weight: 800;
+  font-size: 26px;
+}
+.annual-summary-header h4 {
+  margin: 4px 0 0 0;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+}
+.annual-breakdown-grid {
+  padding: 0;
+}
+.annual-breakdown-grid ion-col {
+  padding: 4px;
+}
+.breakdown-item {
+  display: flex;
+  align-items: center;
+  background: white;
+  border: 1px solid #e9ecef;
+  padding: 10px;
+  border-radius: 8px;
+}
+.breakdown-color {
+  width: 8px;
+  height: 24px;
+  border-radius: 4px;
+  margin-right: 8px;
+}
+.fixed-color { background: #4263eb; }
+.eb-color { background: #f76707; }
+.lift-color { background: #15aabf; }
+.var-color { background: #ae3ec9; }
+
+.breakdown-text {
+  display: flex;
+  flex-direction: column;
+}
+.breakdown-text .title {
+  font-size: 10px;
+  color: #868e96;
+}
+.breakdown-text .value {
+  font-size: 13px;
+  color: #212529;
+}
+.divider {
+  height: 1px;
+  background: #dee2e6;
+}
+.annual-total-row {
+  display: flex;
+  justify-content: space-between;
+}
+.annual-total-row h3 {
+  margin: 4px 0 0 0;
+  font-weight: 700;
+}
+
+/* SMS Broadcast Style */
+.broadcast-card {
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  margin: 16px 0;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+.block-span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+.template-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.template-chips ion-chip {
+  margin: 0;
+  font-size: 11px;
+  cursor: pointer;
+}
+.input-item {
+  --background: #f1f3f5;
+  border-radius: 8px;
+  border: 1px solid #dee2e6;
+  font-size: 15px;
+  --padding-start: 12px;
+  --color: #000000;
+  color: #000000;
+}
+.input-item ion-label {
+  font-weight: 700;
+  color: #000000;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.input-item ion-input, .input-item ion-select, .input-item ion-textarea {
+  --color: #000000;
+  color: #000000;
+}
+.sms-log-list {
+  background: transparent;
+  padding: 0 8px;
+}
+.sms-log-list ion-item {
+  --background: white;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid #e9ecef;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+}
+.sms-log-icon {
+  font-size: 24px;
+}
+.sms-log-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.sms-time {
+  font-size: 11px;
+  color: #868e96;
+}
+.sms-message {
+  font-size: 12px;
+  color: #495057;
+  margin: 6px 0;
+  line-height: 1.4;
+}
+.sms-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+}
+.sms-badge {
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.sms-badge.announcement {
+  background: rgba(66, 99, 235, 0.1);
+  color: #4263eb;
+}
+.sms-badge.emergency {
+  background: rgba(220, 53, 69, 0.1);
+  color: #dc3545;
+}
+.sms-badge.due-reminder {
+  background: rgba(247, 103, 7, 0.1);
+  color: #f76707;
+}
+.sms-badge.overdue-reminder {
+  background: rgba(220, 53, 69, 0.1);
+  color: #dc3545;
+}
+.sms-badge.payment-confirmation {
+  background: rgba(40, 167, 69, 0.1);
+  color: #28a745;
+}
+</style>

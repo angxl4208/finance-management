@@ -35,3 +35,107 @@
 /* @import "@ionic/angular/css/palettes/dark.always.css"; */
 /* @import "@ionic/angular/css/palettes/dark.class.css"; */
 @import "@ionic/angular/css/palettes/dark.system.css";
+
+/* Antigravity Premium UI Overrides & Animations */
+:root {
+  --ion-font-family: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+  --ion-color-primary: #3b5bdb;
+  --ion-color-primary-rgb: 59, 91, 219;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #3451c1;
+  --ion-color-primary-tint: #4f6be0;
+}
+
+body {
+  font-family: var(--ion-font-family);
+}
+
+/* Scrollbar styling for premium look */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f3f5;
+}
+::-webkit-scrollbar-thumb {
+  background: #dee2e6;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #adb5bd;
+}
+
+/* Micro-animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate__animated {
+  animation-duration: 0.35s;
+  animation-fill-mode: both;
+}
+
+.animate__fadeIn {
+  animation-name: fadeIn;
+}
+
+/* Customized modal styling */
+ion-modal.receipt-modal {
+  --height: 500px;
+  --width: 420px;
+  --border-radius: 16px;
+  --box-shadow: 0 10px 28px rgba(0, 0, 0, 0.15);
+}
+
+@media (max-width: 576px) {
+  ion-modal.receipt-modal {
+    --width: 90%;
+    --height: 480px;
+  }
+}
+
+/* Ensure entry field labels are black and have larger font size */
+.input-item ion-label, .edit-input-item ion-label {
+  font-size: 14px !important;
+  color: #000000 !important;
+  font-weight: 700 !important;
+  margin-bottom: 6px !important;
+  --color: #000000 !important;
+}
+
+/* Ensure text inside entry fields is black */
+.input-item ion-input, 
+.input-item ion-select, 
+.input-item ion-textarea,
+.edit-input-item ion-input, 
+.edit-input-item ion-select, 
+.edit-input-item ion-textarea,
+.sms-textarea,
+ion-searchbar {
+  --color: #000000 !important;
+  color: #000000 !important;
+}
+
+/* Force text inside the dropdown selectors (closed select boxes) to be black */
+ion-select,
+.filter-item ion-select,
+.month-select-item ion-select {
+  --color: #000000 !important;
+  color: #000000 !important;
+}
+
+/* Ensure options dropdown items have proper black text */
+ion-select-option {
+  color: #000000 !important;
+}
+
+

@@ -1,0 +1,16 @@
+/* Custom styles for reports and broadcast page */
+.reports-container {
+  padding: 16px;
+}
+.report-card {
+  margin-bottom: 20px;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+.log-item {
+  border-bottom: 1px solid var(--ion-color-light);
+  padding: 12px 0;
+  &:last-child {
+    border-bottom: none;
+  }
+}
