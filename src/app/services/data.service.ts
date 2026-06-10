@@ -10,6 +10,7 @@ export interface PaymentRecord {
 }
 
 export interface Resident {
+  id: string;
   flatNumber: string;
   ownerName: string;
   mobileNumber: string;
@@ -93,7 +94,23 @@ export class DataService {
     const localNotifications = localStorage.getItem('sandstone_notifications');
 
     if (localResidents) {
-      this.residents$.next(JSON.parse(localResidents));
+      let data = JSON.parse(localResidents);
+      // Ensure all residents have unique IDs (migration for isolation)
+      data = data.map((r: any, idx: number) => {
+        if (!r.id || r.id === r.flatNumber) {
+          r.id = `res-${Date.now()}-${Math.floor(Math.random() * 1000000)}-${idx}`;
+        }
+        return r;
+      });
+
+      // If the data count is wrong (legacy 28 houses), reset to new 16 house default
+      if (data.length !== this.TOTAL_HOUSES) {
+        const resetData = this.generateDefaultResidents();
+        this.saveResidents(resetData);
+        return;
+      }
+
+      this.residents$.next(data);
     } else {
       const initialResidents = this.generateDefaultResidents();
       this.residents$.next(initialResidents);
@@ -143,8 +160,14 @@ export class DataService {
 
   // Resident Operations
   updateResident(updated: Resident) {
-    const list = this.residentsValue.map(r => r.flatNumber === updated.flatNumber ? updated : r);
-    this.saveResidents(list);
+    // Deep copy the updated resident and the list to ensure no shared references
+    const newList = this.residentsValue.map(r => {
+      if (r.id === updated.id) {
+        return JSON.parse(JSON.stringify(updated));
+      }
+      return r;
+    });
+    this.saveResidents(newList);
   }
 
   recordPayment(flatNumber: string, amount: number, paymentMethod: 'Bank Transfer' | 'Cash') {
@@ -348,55 +371,37 @@ export class DataService {
 
   // Pre-populate data helper generators
   private generateDefaultResidents(): Resident[] {
-    const blocks = ['A4', 'B4', 'C4', 'D4', 'E4', 'F4', 'G4'];
-    const units = ['101', '201', '301', '401'];
-    const names = [
-      'Rajesh Sharma', 'Priya Nair', 'Amit Patel', 'Sunita Rao',
-      'Vijay Krishnan', 'Divya Reddy', 'Manoj Kumar', 'Kavitha Hegde',
-      'Suresh Babu', 'Lakshmi Narayanan', 'Ramesh Kumar', 'Sandhya Rani',
-      'Vikram Singh', 'Deepa Joshi', 'Sanjay Dutt', 'Meera Nair',
-      'Anand Shekar', 'Neha Gupta', 'Harish Pillai', 'Jyothi Swaroop',
-      'Balaji Srinivasan', 'Swati Deshmukh', 'Ganesan Murthy', 'Ritu Verma',
-      'Karthik Raja', 'Aruna Devi', 'Venkat Raman', 'Shalini Pandey'
-    ];
+    const firstNames = ['Rajesh', 'Priya', 'Amit', 'Sunita', 'Vijay', 'Divya', 'Manoj', 'Kavitha', 'Suresh', 'Lakshmi', 'Ramesh', 'Sandhya', 'Vikram', 'Deepa', 'Sanjay', 'Meera', 'Anand', 'Neha', 'Harish', 'Jyothi'];
+    const lastNames = ['Sharma', 'Nair', 'Patel', 'Rao', 'Krishnan', 'Reddy', 'Kumar', 'Hegde', 'Babu', 'Narayanan', 'Singh', 'Joshi', 'Dutt', 'Gupta', 'Pillai', 'Swaroop', 'Srinivasan', 'Deshmukh', 'Murthy', 'Verma'];
 
     const residents: Resident[] = [];
-    let nameIndex = 0;
+    const blocks = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    let cashCount = 0;
+    let globalIndex = 0;
 
     blocks.forEach(block => {
-      units.forEach(unit => {
-        const flatNumber = `${block}-${unit}`;
-        const ownerName = names[nameIndex++];
+      for (let unit = 1; unit <= 4; unit++) {
+        const flatNumber = `${block}${unit}`;
+        const randomName = `${firstNames[Math.floor(Math.random() * firstNames.length)]} ${lastNames[Math.floor(Math.random() * lastNames.length)]}`;
         const mobileNumber = `+91 ${Math.floor(6000000000 + Math.random() * 3999999999)}`;
         
-        // Two flats are cash payments: C4-101 and F4-301
-        const paymentMethod = (flatNumber === 'C4-101' || flatNumber === 'F4-301') ? 'Cash' : 'Bank Transfer';
-
-        // Payment status in June:
-        // C4-101 and F4-301 are overdue (failed to pay)
-        // A4-101, B4-201, C4-301, D4-401, E4-101, G4-201 are pending
-        // Others have paid
-        let paymentStatus: Resident['paymentStatus'] = 'Paid';
-        let dueAmount = 0;
-
-        if (flatNumber === 'C4-101' || flatNumber === 'F4-301') {
-          paymentStatus = 'Overdue';
-          dueAmount = 3000;
-        } else if (['A4-101', 'B4-201', 'C4-301', 'D4-401', 'E4-101', 'G4-201'].includes(flatNumber)) {
-          paymentStatus = 'Pending';
-          dueAmount = 3000;
+        // Exactly two residents as Cash (at global index 3 and 10)
+        let paymentMethod: 'Bank Transfer' | 'Cash' = 'Bank Transfer';
+        if (cashCount < 2 && (globalIndex === 3 || globalIndex === 10)) {
+          paymentMethod = 'Cash';
+          cashCount++;
         }
 
-        // Generate previous histories (Jan, Feb, Mar, Apr, May 2026)
+        // Randomly assign Paid or Pending (and a small chance of Overdue)
+        const rand = Math.random();
+        let paymentStatus: Resident['paymentStatus'] = rand > 0.4 ? 'Paid' : (rand > 0.1 ? 'Pending' : 'Overdue');
+        let dueAmount = paymentStatus === 'Paid' ? 0 : 3000;
+
         const paymentHistory: PaymentRecord[] = [];
         const months = ['May 2026', 'April 2026', 'March 2026', 'February 2026', 'January 2026'];
 
         months.forEach((month, idx) => {
-          // Add historical records. Overdue/Pending flats might have skipped a month or paid late
-          const isOverdueFlat = flatNumber === 'C4-101' || flatNumber === 'F4-301';
           const receiptNo = `REC-2026-${1000 + Math.floor(Math.random() * 9000)}`;
-
-          // Assume everyone paid in previous months for simplicity of onboarding
           paymentHistory.push({
             month,
             amount: 3000,
@@ -406,7 +411,6 @@ export class DataService {
           });
         });
 
-        // If 'Paid' status, add June 2026 to history
         if (paymentStatus === 'Paid') {
           paymentHistory.unshift({
             month: 'June 2026',
@@ -417,16 +421,19 @@ export class DataService {
           });
         }
 
+        globalIndex++;
+        const residentId = `res-${Date.now()}-${Math.floor(Math.random() * 1000000)}-${globalIndex}`;
         residents.push({
+          id: residentId,
           flatNumber,
-          ownerName,
+          ownerName: randomName,
           mobileNumber,
           paymentMethod,
           paymentStatus,
           dueAmount,
           paymentHistory
         });
-      });
+      }
     });
 
     return residents;
@@ -512,28 +519,28 @@ export class DataService {
     return [
       {
         id: 'SMS-1',
-        flatNumber: 'C4-101',
-        ownerName: 'Suresh Babu',
+        flatNumber: 'A1',
+        ownerName: 'Rajesh Sharma',
         type: 'Overdue Reminder',
-        message: 'URGENT: Dear Suresh Babu, the maintenance payment of Rs. 3,000 for Flat C4-101 is OVERDUE. Please make payment immediately to avoid services interruption.',
+        message: 'URGENT: Dear Rajesh Sharma, the maintenance payment of Rs. 3,000 for Flat A1 is OVERDUE. Please make payment immediately to avoid services interruption.',
         timestamp: '07 Jun, 09:00 AM',
         status: 'Delivered'
       },
       {
         id: 'SMS-2',
-        flatNumber: 'F4-301',
-        ownerName: 'Ganesan Murthy',
+        flatNumber: 'B2',
+        ownerName: 'Divya Reddy',
         type: 'Overdue Reminder',
-        message: 'URGENT: Dear Ganesan Murthy, the maintenance payment of Rs. 3,000 for Flat F4-301 is OVERDUE. Please make payment immediately to avoid services interruption.',
+        message: 'URGENT: Dear Divya Reddy, the maintenance payment of Rs. 3,000 for Flat B2 is OVERDUE. Please make payment immediately to avoid services interruption.',
         timestamp: '07 Jun, 09:01 AM',
         status: 'Delivered'
       },
       {
         id: 'SMS-3',
-        flatNumber: 'A4-202',
-        ownerName: 'Priya Nair',
+        flatNumber: 'C3',
+        ownerName: 'Ramesh Kumar',
         type: 'Payment Confirmation',
-        message: 'Dear Priya Nair, thank you! Maintenance fee of Rs. 3,000 for Flat A4-202 has been received via Bank Transfer on 03-06-2026. Receipt No: REC-2026-8874.',
+        message: 'Dear Ramesh Kumar, thank you! Maintenance fee of Rs. 3,000 for Flat C3 has been received via Bank Transfer on 03-06-2026. Receipt No: REC-2026-8874.',
         timestamp: '03 Jun, 10:16 AM',
         status: 'Delivered'
       },

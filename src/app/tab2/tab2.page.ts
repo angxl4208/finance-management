@@ -18,7 +18,7 @@ export class Tab2Page implements OnInit {
   methodFilter: 'All' | 'Bank Transfer' | 'Cash' = 'All';
 
   // State management
-  expandedFlat: string | null = null;
+  expandedResId: string | null = null;
   activeReceipt: PaymentRecord | null = null;
   showReceiptModal: boolean = false;
 
@@ -27,7 +27,8 @@ export class Tab2Page implements OnInit {
   payMethod: 'Bank Transfer' | 'Cash' = 'Bank Transfer';
 
   // Editing Forms
-  editingFlat: string | null = null;
+  editingResId: string | null = null;
+  editFlatNumber: string = '';
   editName: string = '';
   editMobile: string = '';
   editMethod: 'Bank Transfer' | 'Cash' = 'Bank Transfer';
@@ -61,17 +62,17 @@ export class Tab2Page implements OnInit {
     });
   }
 
-  toggleExpandFlat(flatNumber: string) {
-    if (this.expandedFlat === flatNumber) {
-      this.expandedFlat = null;
-      this.editingFlat = null;
+  toggleExpandFlat(residentId: string) {
+    if (this.expandedResId === residentId) {
+      this.expandedResId = null;
+      this.editingResId = null;
     } else {
-      this.expandedFlat = flatNumber;
-      const res = this.residents.find(r => r.flatNumber === flatNumber);
+      this.expandedResId = residentId;
+      const res = this.residents.find(r => r.id === residentId);
       if (res) {
         this.payAmount = res.dueAmount || 3000;
         this.payMethod = res.paymentMethod;
-        this.editingFlat = null; // Clear edit mode when switching flats
+        this.editingResId = null; // Clear edit mode when switching flats
       }
     }
   }
@@ -104,7 +105,7 @@ export class Tab2Page implements OnInit {
     await toast.present();
 
     // Close expansion or refresh due fields
-    this.expandedFlat = null;
+    this.expandedResId = null;
   }
 
   // Receipt Visualizer
@@ -120,14 +121,15 @@ export class Tab2Page implements OnInit {
 
   // Edit resident details
   startEdit(resident: Resident) {
-    this.editingFlat = resident.flatNumber;
+    this.editingResId = resident.id;
+    this.editFlatNumber = resident.flatNumber;
     this.editName = resident.ownerName;
     this.editMobile = resident.mobileNumber;
     this.editMethod = resident.paymentMethod;
   }
 
   cancelEdit() {
-    this.editingFlat = null;
+    this.editingResId = null;
   }
 
   async saveResidentEdit(resident: Resident) {
@@ -143,13 +145,14 @@ export class Tab2Page implements OnInit {
 
     const updated: Resident = {
       ...resident,
+      flatNumber: this.editFlatNumber,
       ownerName: this.editName,
       mobileNumber: this.editMobile,
       paymentMethod: this.editMethod
     };
 
     this.dataService.updateResident(updated);
-    this.editingFlat = null;
+    this.editingResId = null;
 
     const toast = await this.toastCtrl.create({
       message: `Flat ${resident.flatNumber} details successfully updated!`,
@@ -200,6 +203,10 @@ export class Tab2Page implements OnInit {
       case 'Overdue': return 'danger';
       default: return 'medium';
     }
+  }
+
+  trackByResident(index: number, resident: Resident) {
+    return resident.id;
   }
 
   getFlatOwnerInitials(name: string): string {

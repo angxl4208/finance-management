@@ -289,6 +289,14 @@
 .bg-light {
   --background: #f8f9fa;
 }
+ion-segment-button {
+  --color: #000000;
+  --color-checked: #000000;
+  color: #000000;
+}
+ion-segment-button ion-label {
+  color: #000000 !important;
+}
 .report-card {
   border-radius: 16px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
@@ -389,7 +397,7 @@
 .section-title {
   font-size: 14px;
   font-weight: 700;
-  color: #495057;
+  color: #000000;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   margin: 16px 0 8px 0;
@@ -543,9 +551,16 @@
 }
 .sms-message {
   font-size: 12px;
-  color: #495057;
+  color: #000000;
   margin: 6px 0;
   line-height: 1.4;
+}
+.sms-log-list strong, .sms-log-list p {
+  color: #000000 !important;
+}
+.sms-log-list .sms-time {
+  color: #000000 !important;
+  opacity: 0.7;
 }
 .sms-footer {
   display: flex;

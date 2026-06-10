@@ -9,7 +9,7 @@
 <ion-content [fullscreen]="true" class="bg-light">
   <!-- Search & Filter Controls -->
   <div class="search-container ion-padding-horizontal ion-padding-top">
-    <ion-searchbar [(ngModel)]="searchTerm" (ionInput)="applyFilters()" placeholder="Search Flat, Owner name or Phone..."></ion-searchbar>
+    <ion-searchbar [(ngModel)]="searchTerm" (ionInput)="applyFilters()" placeholder="Search Flat, Name or Phone..." class="custom-searchbar"></ion-searchbar>
     
     <ion-grid class="ion-no-padding filters-grid">
       <ion-row>
@@ -45,16 +45,16 @@
     </div>
 
     <!-- Cards list -->
-    <div *ngFor="let resident of filteredResidents" class="flat-card" [ngClass]="{'expanded': expandedFlat === resident.flatNumber}">
+    <div *ngFor="let resident of filteredResidents; trackBy: trackByResident" class="flat-card" [ngClass]="{'expanded': expandedResId === resident.id}">
       
       <!-- Card Summary Header -->
-      <div class="flat-card-summary" (click)="toggleExpandFlat(resident.flatNumber)">
+      <div class="flat-card-summary" (click)="toggleExpandFlat(resident.id)">
         <div class="avatar" [ngClass]="resident.paymentStatus.toLowerCase()">
           {{ getFlatOwnerInitials(resident.ownerName) }}
         </div>
         <div class="info">
           <div class="flat-num-row">
-            <span class="flat-num">{{ resident.flatNumber }}</span>
+            <span class="flat-num-mini">{{ resident.flatNumber }}</span>
             <span class="method-badge" [ngClass]="resident.paymentMethod.toLowerCase().replace(' ', '-')">
               {{ resident.paymentMethod }}
             </span>
@@ -65,17 +65,21 @@
           <ion-badge [color]="getStatusBadgeColor(resident.paymentStatus)">
             {{ resident.paymentStatus }}
           </ion-badge>
-          <ion-icon [name]="expandedFlat === resident.flatNumber ? 'chevron-up-outline' : 'chevron-down-outline'" class="arrow-icon"></ion-icon>
+          <ion-icon [name]="expandedResId === resident.id ? 'chevron-up-outline' : 'chevron-down-outline'" class="arrow-icon"></ion-icon>
         </div>
       </div>
 
       <!-- Expanded Detail Panel -->
-      <div class="flat-card-detail" *ngIf="expandedFlat === resident.flatNumber">
+      <div class="flat-card-detail" *ngIf="expandedResId === resident.id">
         
         <!-- EDIT STATE -->
-        <div *ngIf="editingFlat === resident.flatNumber" class="edit-panel animate__animated animate__fadeIn">
+        <div *ngIf="editingResId === resident.id" class="edit-panel animate__animated animate__fadeIn">
           <h5>Edit Owner Details</h5>
           <ion-list lines="none">
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Flat Number</ion-label>
+              <ion-input [(ngModel)]="editFlatNumber" type="text" placeholder="e.g. A1"></ion-input>
+            </ion-item>
             <ion-item class="edit-input-item">
               <ion-label position="stacked">Owner Full Name</ion-label>
               <ion-input [(ngModel)]="editName" type="text" placeholder="Full Name"></ion-input>
@@ -99,7 +103,7 @@
         </div>
 
         <!-- VIEW STATE (DEFAULT) -->
-        <div *ngIf="editingFlat !== resident.flatNumber" class="view-panel animate__animated animate__fadeIn">
+        <div *ngIf="editingResId !== resident.id" class="view-panel animate__animated animate__fadeIn">
           
           <!-- Quick Contact info and Edit Trigger -->
           <div class="detail-contact-row">
@@ -429,6 +433,21 @@
 .edit-input-item ion-input, .edit-input-item ion-select {
   --color: #000000;
   color: #000000;
+}
+.custom-searchbar {
+  --background: #ffffff;
+  --color: #ffffff;
+  --placeholder-color: #ffffff;
+  --icon-color: #000000;
+  --clear-button-color: #000000;
+  --border-radius: 8px;
+  border: 1px solid #e9ecef;
+}
+.flat-num-mini {
+  font-weight: 800;
+  font-size: 14px;
+  color: #212529;
+  margin-right: 4px;
 }
 .edit-buttons {
   display: flex;
