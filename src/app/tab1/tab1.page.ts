@@ -73,7 +73,7 @@ export class Tab1Page implements OnInit {
   }
 
   async sendBulkDueReminders() {
-    this.dataService.sendBulkReminders('Due Reminder');
+    await this.dataService.sendBulkReminders('Due Reminder');
     const toast = await this.toastCtrl.create({
       message: `Due reminder SMS notifications sent to ${this.summary.pendingCount} pending residents!`,
       duration: 3000,
@@ -85,7 +85,7 @@ export class Tab1Page implements OnInit {
   }
 
   async sendBulkOverdueReminders() {
-    this.dataService.sendBulkReminders('Overdue Reminder');
+    await this.dataService.sendBulkReminders('Overdue Reminder');
     const toast = await this.toastCtrl.create({
       message: `Overdue warning SMS notifications sent to ${this.summary.overdueCount} overdue residents!`,
       duration: 3000,

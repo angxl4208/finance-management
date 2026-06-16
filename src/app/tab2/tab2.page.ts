@@ -36,6 +36,15 @@ export class Tab2Page implements OnInit {
   // Manual SMS Form
   smsMessage: string = '';
 
+  // Add Resident Form
+  showAddResidentModal: boolean = false;
+  newFlatNumber: string = '';
+  newName: string = '';
+  newMobile: string = '';
+  newPaymentMethod: 'Bank Transfer' | 'Cash' = 'Bank Transfer';
+  newPaymentStatus: 'Paid' | 'Pending' | 'Overdue' = 'Pending';
+  newDueAmount: number = 3000;
+
   constructor(
     private dataService: DataService,
     private toastCtrl: ToastController,
@@ -89,11 +98,11 @@ export class Tab2Page implements OnInit {
       return;
     }
 
-    this.dataService.recordPayment(resident.flatNumber, this.payAmount, this.payMethod);
+    await this.dataService.recordPayment(resident.flatNumber, this.payAmount, this.payMethod);
     
     // Auto-view the latest receipt recorded
     const updatedRes = this.dataService.residentsValue.find(r => r.flatNumber === resident.flatNumber);
-    if (updatedRes && updatedRes.paymentHistory.length > 0) {
+    if (updatedRes && updatedRes.paymentHistory && updatedRes.paymentHistory.length > 0) {
       this.openReceipt(updatedRes.paymentHistory[0]);
     }
 
@@ -151,7 +160,7 @@ export class Tab2Page implements OnInit {
       paymentMethod: this.editMethod
     };
 
-    this.dataService.updateResident(updated);
+    await this.dataService.updateResident(updated);
     this.editingResId = null;
 
     const toast = await this.toastCtrl.create({
@@ -162,13 +171,104 @@ export class Tab2Page implements OnInit {
     await toast.present();
   }
 
+  // Add Resident Operations
+  openAddResident() {
+    this.showAddResidentModal = true;
+    this.newFlatNumber = '';
+    this.newName = '';
+    this.newMobile = '';
+    this.newPaymentMethod = 'Bank Transfer';
+    this.newPaymentStatus = 'Pending';
+    this.newDueAmount = 3000;
+  }
+
+  closeAddResident() {
+    this.showAddResidentModal = false;
+  }
+
+  async saveNewResident() {
+    if (!this.newFlatNumber.trim() || !this.newName.trim() || !this.newMobile.trim()) {
+      const alert = await this.alertCtrl.create({
+        header: 'Missing Fields',
+        message: 'Flat number, owner name and mobile number are required.',
+        buttons: ['OK']
+      });
+      await alert.present();
+      return;
+    }
+
+    try {
+      await this.dataService.addResident({
+        flatNumber: this.newFlatNumber,
+        ownerName: this.newName,
+        mobileNumber: this.newMobile,
+        paymentMethod: this.newPaymentMethod,
+        paymentStatus: this.newPaymentStatus,
+        dueAmount: this.newDueAmount
+      });
+
+      this.closeAddResident();
+
+      const toast = await this.toastCtrl.create({
+        message: `New resident for Flat ${this.newFlatNumber} added successfully!`,
+        duration: 2000,
+        color: 'success'
+      });
+      await toast.present();
+    } catch (error: any) {
+      const alert = await this.alertCtrl.create({
+        header: 'Error',
+        message: error.message || 'Could not add resident. Ensure flat number is unique.',
+        buttons: ['OK']
+      });
+      await alert.present();
+    }
+  }
+
+  async deleteResident(resident: Resident) {
+    const alert = await this.alertCtrl.create({
+      header: 'Delete Resident',
+      message: `Are you sure you want to permanently delete Flat ${resident.flatNumber} (${resident.ownerName}) and all their payment history?`,
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel'
+        },
+        {
+          text: 'Delete',
+          cssClass: 'danger-button',
+          handler: async () => {
+            try {
+              await this.dataService.deleteResident(resident.id);
+              const toast = await this.toastCtrl.create({
+                message: `Resident for Flat ${resident.flatNumber} deleted.`,
+                duration: 2000,
+                color: 'danger'
+              });
+              await toast.present();
+            } catch (error: any) {
+              const errorAlert = await this.alertCtrl.create({
+                header: 'Error',
+                message: error.message || 'Could not delete resident.',
+                buttons: ['OK']
+              });
+              await errorAlert.present();
+            }
+          }
+        }
+      ]
+    });
+
+    await alert.present();
+  }
+
   // Send Manual Notification
   async sendManualSMS(resident: Resident) {
     if (!this.smsMessage.trim()) {
       return;
     }
 
-    this.dataService.addNotification(
+    await this.dataService.addNotification(
       resident.flatNumber,
       resident.ownerName,
       'Announcement',
@@ -187,7 +287,7 @@ export class Tab2Page implements OnInit {
 
   // Individual triggers for reminders
   async triggerReminder(resident: Resident, type: 'Due Reminder' | 'Overdue Reminder') {
-    this.dataService.sendReminder(resident.flatNumber, type);
+    await this.dataService.sendReminder(resident.flatNumber, type);
     const toast = await this.toastCtrl.create({
       message: `${type === 'Due Reminder' ? 'Due reminder' : 'Overdue warning'} SMS sent to ${resident.ownerName}!`,
       duration: 2500,
@@ -219,12 +319,12 @@ export class Tab2Page implements OnInit {
   }
 
   getOwnerNameByReceipt(receiptNumber: string): string {
-    const res = this.residents.find(r => r.paymentHistory.some(h => h.receiptNumber === receiptNumber));
+    const res = this.residents.find(r => (r.paymentHistory || []).some(h => h.receiptNumber === receiptNumber));
     return res ? res.ownerName : 'Unknown';
   }
 
   getFlatNumberByReceipt(receiptNumber: string): string {
-    const res = this.residents.find(r => r.paymentHistory.some(h => h.receiptNumber === receiptNumber));
+    const res = this.residents.find(r => (r.paymentHistory || []).some(h => h.receiptNumber === receiptNumber));
     return res ? res.flatNumber : 'N/A';
   }
 }

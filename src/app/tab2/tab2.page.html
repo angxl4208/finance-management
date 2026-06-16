@@ -3,6 +3,11 @@
     <ion-title>
       Resident Directory & Payments
     </ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="openAddResident()">
+        <ion-icon name="add-outline" slot="icon-only"></ion-icon>
+      </ion-button>
+    </ion-buttons>
   </ion-toolbar>
 </ion-header>
 
@@ -98,7 +103,7 @@
           </ion-list>
           <div class="edit-buttons">
             <ion-button size="small" fill="outline" color="medium" (click)="cancelEdit()">Cancel</ion-button>
-            <ion-button size="small" color="primary" (click)="saveResidentEdit(resident)">Save Changes</ion-button>
+            <ion-button size="small" color="primary" (click)="saveResidentEdit(resident)" class="btn-black-text">Save Changes</ion-button>
           </div>
         </div>
 
@@ -107,7 +112,7 @@
           
           <!-- Quick Contact info and Edit Trigger -->
           <div class="detail-contact-row">
-            <div>
+            <div class="view-panel-text-black">
               <p><strong>Mobile:</strong> {{ resident.mobileNumber }}</p>
               <p><strong>Due Fees:</strong> <span [ngClass]="resident.dueAmount > 0 ? 'text-danger' : 'text-success'">Rs. {{ resident.dueAmount }}</span></p>
             </div>
@@ -152,7 +157,7 @@
                   <ion-input [(ngModel)]="payAmount" type="number"></ion-input>
                 </ion-item>
               </ion-list>
-              <ion-button expand="block" color="success" size="small" (click)="submitPayment(resident)">
+              <ion-button expand="block" color="success" size="small" (click)="submitPayment(resident)" class="btn-black-text">
                 <ion-icon name="checkmark-done-outline" slot="start"></ion-icon>
                 Confirm Collection
               </ion-button>
@@ -162,10 +167,10 @@
           <!-- SMS REMINDER TAB -->
           <div *ngIf="expandedSegment.value === 'sms'" class="tab-content">
             <div class="reminder-triggers">
-              <ion-button size="small" fill="outline" color="warning" [disabled]="resident.paymentStatus === 'Paid'" (click)="triggerReminder(resident, 'Due Reminder')">
+              <ion-button size="small" color="warning" [disabled]="resident.paymentStatus === 'Paid'" (click)="triggerReminder(resident, 'Due Reminder')">
                 Send Due Alert
               </ion-button>
-              <ion-button size="small" fill="outline" color="danger" [disabled]="resident.paymentStatus !== 'Overdue'" (click)="triggerReminder(resident, 'Overdue Reminder')">
+              <ion-button size="small" color="danger" [disabled]="resident.paymentStatus !== 'Overdue'" (click)="triggerReminder(resident, 'Overdue Reminder')">
                 Send Overdue Warning
               </ion-button>
             </div>
@@ -193,8 +198,17 @@
                   <span class="receipt-link">Receipt: {{ record.receiptNumber }}</span>
                 </div>
               </div>
-              <p *ngIf="resident.paymentHistory.length === 0" class="text-muted ion-text-center">No payment history available.</p>
+              <p *ngIf="!resident.paymentHistory || resident.paymentHistory.length === 0" class="text-black ion-text-center">No payment history available.</p>
             </div>
+          </div>
+
+          <!-- DANGER ZONE -->
+          <div class="divider"></div>
+          <div class="danger-zone">
+            <ion-button expand="block" size="small" fill="outline" color="danger" (click)="deleteResident(resident)">
+              <ion-icon name="trash-outline" slot="start"></ion-icon>
+              Delete Resident Record
+            </ion-button>
           </div>
 
         </div>
@@ -269,6 +283,63 @@
               <span>Verified Paid</span>
             </div>
           </div>
+        </div>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+
+  <!-- ADD RESIDENT MODAL -->
+  <ion-modal [isOpen]="showAddResidentModal" (didDismiss)="closeAddResident()" class="add-resident-modal">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar color="primary">
+          <ion-title>Add New Resident</ion-title>
+          <ion-buttons slot="end">
+            <ion-button (click)="closeAddResident()">Cancel</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+
+      <ion-content class="ion-padding">
+        <div class="edit-panel">
+          <ion-list lines="none">
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Flat Number</ion-label>
+              <ion-input [(ngModel)]="newFlatNumber" type="text" placeholder="e.g. A1"></ion-input>
+            </ion-item>
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Owner Full Name</ion-label>
+              <ion-input [(ngModel)]="newName" type="text" placeholder="Full Name"></ion-input>
+            </ion-item>
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Mobile Number</ion-label>
+              <ion-input [(ngModel)]="newMobile" type="tel" placeholder="Mobile No"></ion-input>
+            </ion-item>
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Payment Mode</ion-label>
+              <ion-select [(ngModel)]="newPaymentMethod" interface="popover">
+                <ion-select-option value="Bank Transfer">Bank Transfer</ion-select-option>
+                <ion-select-option value="Cash">Cash</ion-select-option>
+              </ion-select>
+            </ion-item>
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Payment Status</ion-label>
+              <ion-select [(ngModel)]="newPaymentStatus" interface="popover">
+                <ion-select-option value="Paid">Paid</ion-select-option>
+                <ion-select-option value="Pending">Pending</ion-select-option>
+                <ion-select-option value="Overdue">Overdue</ion-select-option>
+              </ion-select>
+            </ion-item>
+            <ion-item class="edit-input-item">
+              <ion-label position="stacked">Due Amount (Rs.)</ion-label>
+              <ion-input [(ngModel)]="newDueAmount" type="number"></ion-input>
+            </ion-item>
+          </ion-list>
+          
+          <ion-button expand="block" color="success" class="ion-margin-top btn-black-text" (click)="saveNewResident()">
+            <ion-icon name="save-outline" slot="start"></ion-icon>
+            Add Resident
+          </ion-button>
         </div>
       </ion-content>
     </ng-template>
@@ -394,8 +465,10 @@
   justify-content: space-between;
   align-items: center;
   font-size: 13px;
+  color: #000000; /* Black */
 }
-.detail-contact-row p {
+.view-panel-text-black p {
+  color: #000000;
   margin: 3px 0;
 }
 .text-success { color: #28a745; }
@@ -407,6 +480,10 @@
 }
 
 /* Tabs & forms inside card */
+ion-segment-button ion-label {
+  color: #000000 !important;
+  font-weight: 700;
+}
 .tab-content {
   padding-top: 12px;
 }
@@ -443,6 +520,9 @@
   --border-radius: 8px;
   border: 1px solid #e9ecef;
 }
+.text-black {
+  color: #000000 !important;
+}
 .flat-num-mini {
   font-weight: 800;
   font-size: 14px;
@@ -472,6 +552,7 @@
 .paid-success-alert p {
   margin: 0;
   font-weight: 600;
+  color: #000000; /* Success message text to black as requested */
 }
 .reminder-triggers {
   display: flex;
@@ -498,34 +579,39 @@
   overflow-y: auto;
 }
 .history-item {
-  background: #f8f9fa;
-  padding: 8px;
-  border-radius: 6px;
-  margin-bottom: 6px;
-  border: 1px solid #e9ecef;
+  background: #ffffff; /* White background */
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  border: 1px solid #dee2e6; /* Clearer border */
   cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
 }
 .history-item:hover {
-  background: #f1f3f5;
+  background: #f8f9fa;
 }
 .history-main {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
-  color: #212529;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000; /* Pitch black */
 }
 .history-details {
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
-  color: #6c757d;
-  margin-top: 3px;
+  font-size: 11px;
+  color: #000000; /* Pitch black */
+  margin-top: 4px;
 }
 .receipt-link {
-  color: #4263eb;
+  color: #1a73e8;
   text-decoration: underline;
-  font-weight: 600;
+  font-weight: 700;
+}
+.danger-zone {
+  border-top: 1px dashed #ffc9c9;
+  margin-top: 10px;
 }
 .empty-state {
   margin-top: 40px;
@@ -637,5 +723,10 @@
 }
 .seal ion-icon {
   font-size: 16px;
+}
+.btn-black-text {
+  --color: #000000 !important;
+  color: #000000 !important;
+  font-weight: 700;
 }
 </style>

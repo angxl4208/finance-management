@@ -34,41 +34,26 @@
       <ion-card-content>
         <div class="fixed-summary-banner">
           <span>Total Monthly Commitment</span>
-          <h2>Rs. 34,600</h2>
+          <h2>Rs. {{ getTotalFixedCosts() | number }}</h2>
         </div>
 
         <ion-list lines="full" class="ion-no-padding">
-          <ion-item>
+          <ion-item *ngFor="let exp of fixedExpenses">
             <ion-icon name="shield-outline" color="primary" slot="start"></ion-icon>
             <ion-label>
-              <h3>Security & Cleaning Salary</h3>
-              <p>Salary for security guards and sweepers</p>
+              <h3>{{ exp.category }}</h3>
+              <p>{{ exp.description }}</p>
             </ion-label>
-            <ion-note slot="end" color="dark">Rs. 30,000</ion-note>
+            <div slot="end" class="ion-text-right">
+              <ion-note color="dark" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
+              <br>
+              <ion-button size="small" fill="clear" color="primary" (click)="editExpense(exp)">
+                <ion-icon name="create-outline" slot="icon-only"></ion-icon>
+              </ion-button>
+            </div>
           </ion-item>
-          <ion-item>
-            <ion-icon name="color-filter-outline" color="secondary" slot="start"></ion-icon>
-            <ion-label>
-              <h3>Generator Diesel</h3>
-              <p>Diesel fuel replenishment for generator</p>
-            </ion-label>
-            <ion-note slot="end" color="dark">Rs. 2,000</ion-note>
-          </ion-item>
-          <ion-item>
-            <ion-icon name="flask-outline" color="tertiary" slot="start"></ion-icon>
-            <ion-label>
-              <h3>Phenyl & Floor Cleaners</h3>
-              <p>Cleaning materials and detergents</p>
-            </ion-label>
-            <ion-note slot="end" color="dark">Rs. 1,500</ion-note>
-          </ion-item>
-          <ion-item>
-            <ion-icon name="trash-outline" color="success" slot="start"></ion-icon>
-            <ion-label>
-              <h3>Water & Garbage Collection</h3>
-              <p>Municipal disposal & plumbing checks</p>
-            </ion-label>
-            <ion-note slot="end" color="dark">Rs. 1,100</ion-note>
+          <ion-item *ngIf="fixedExpenses.length === 0">
+            <ion-label class="ion-text-center text-black">No recurring expenses found.</ion-label>
           </ion-item>
         </ion-list>
       </ion-card-content>
@@ -100,7 +85,7 @@
           </ion-item>
         </ion-list>
         
-        <ion-button expand="block" (click)="addVariableExpense()" color="primary" class="ion-margin-top">
+        <ion-button expand="block" (click)="addVariableExpense()" color="primary" class="ion-margin-top btn-black-text">
           <ion-icon name="add-circle-outline" slot="start"></ion-icon>
           Record Outflow Transaction
         </ion-button>
@@ -131,7 +116,7 @@
           </div>
         </div>
 
-        <ion-button expand="block" color="success" (click)="recordEBPayment()">
+        <ion-button expand="block" color="success" (click)="recordEBPayment()" class="btn-black-text">
           <ion-icon name="checkmark-done-outline" slot="start"></ion-icon>
           Confirm Rs. 30,000 EB Payment
         </ion-button>
@@ -151,6 +136,9 @@
         <div slot="end" class="ion-text-right">
           <ion-note color="dark" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
           <br>
+          <ion-button size="small" fill="clear" color="primary" (click)="editExpense(exp)">
+            <ion-icon name="create-outline" slot="icon-only"></ion-icon>
+          </ion-button>
           <ion-button size="small" fill="clear" color="danger" (click)="deleteExpense(exp.id, exp.category)">
             <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
           </ion-button>
@@ -202,8 +190,65 @@
             </ion-col>
           </ion-row>
         </ion-grid>
+
+        <div class="eb-status-banner ion-margin-vertical">
+          <div class="eb-status-text">
+            <span>Next AMC Due:</span>
+            <strong>{{ liftPeriodCovered }}</strong>
+            <p>Due Date: {{ nextLiftDueDate }}</p>
+          </div>
+          <div class="eb-status-action">
+            <ion-badge color="warning" mode="ios">Upcoming</ion-badge>
+            <h2>Rs. 90,000</h2>
+          </div>
+        </div>
+
+        <ion-button expand="block" color="success" (click)="recordLiftPayment()" class="btn-black-text">
+          <ion-icon name="checkmark-done-outline" slot="start"></ion-icon>
+          Confirm Rs. 90,000 Lift AMC Payment
+        </ion-button>
+        
+        <div class="ion-margin-top">
+          <ion-item class="input-item">
+            <ion-label position="stacked">Service Notes / Description</ion-label>
+            <ion-textarea [(ngModel)]="liftAMCDescription" placeholder="Add details about the service center, parts replaced etc."></ion-textarea>
+          </ion-item>
+        </div>
       </ion-card-content>
     </ion-card>
+    
+    <!-- Lift Service History -->
+    <div class="section-header-row ion-margin-top">
+      <h5 class="section-title ion-no-margin">Lift Service History</h5>
+      <ion-button size="small" fill="clear" (click)="openAddLiftLog()" class="text-black">
+        <ion-icon name="add-circle-outline" slot="start"></ion-icon>
+        Add Log
+      </ion-button>
+    </div>
+    
+    <ion-list lines="full" class="expense-list">
+      <ion-item *ngFor="let exp of liftExpenses">
+        <ion-icon name="caret-up-circle-outline" color="secondary" slot="start"></ion-icon>
+        <ion-label>
+          <h3>{{ exp.category }}</h3>
+          <p>{{ exp.description }}</p>
+          <p class="text-muted">{{ exp.date | date:'dd MMM yyyy' }}</p>
+        </ion-label>
+        <div slot="end" class="ion-text-right">
+          <ion-note color="dark" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
+          <br>
+          <ion-button size="small" fill="clear" color="primary" (click)="editExpense(exp)">
+            <ion-icon name="create-outline" slot="icon-only"></ion-icon>
+          </ion-button>
+          <ion-button size="small" fill="clear" color="danger" (click)="deleteExpense(exp.id, exp.category)">
+            <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
+          </ion-button>
+        </div>
+      </ion-item>
+      <ion-item *ngIf="liftExpenses.length === 0">
+        <ion-label class="ion-text-center text-black">No lift service records logged.</ion-label>
+      </ion-item>
+    </ion-list>
 
     <!-- Custom/Variable Outflow List -->
     <h5 class="section-title ion-margin-start">Custom Outflow Logs</h5>
@@ -218,6 +263,9 @@
         <div slot="end" class="ion-text-right">
           <ion-note color="dark" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
           <br>
+          <ion-button size="small" fill="clear" color="primary" (click)="editExpense(exp)">
+            <ion-icon name="create-outline" slot="icon-only"></ion-icon>
+          </ion-button>
           <ion-button size="small" fill="clear" color="danger" (click)="deleteExpense(exp.id, exp.category)">
             <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
           </ion-button>
@@ -228,6 +276,99 @@
       </ion-item>
     </ion-list>
   </div>
+
+  <!-- EDIT EXPENSE MODAL -->
+  <ion-modal [isOpen]="showEditExpenseModal" (didDismiss)="closeEditExpense()" class="edit-expense-modal">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar color="primary">
+          <ion-title>Edit Expense</ion-title>
+          <ion-buttons slot="end">
+            <ion-button (click)="closeEditExpense()">Cancel</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+
+      <ion-content class="ion-padding">
+        <div class="edit-panel">
+          <ion-list lines="none">
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Category</ion-label>
+              <ion-input [(ngModel)]="editCategory" type="text" placeholder="Category"></ion-input>
+            </ion-item>
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Amount (Rs.)</ion-label>
+              <ion-input [(ngModel)]="editAmount" type="number" placeholder="Amount"></ion-input>
+            </ion-item>
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Date</ion-label>
+              <ion-input [(ngModel)]="editDate" type="date"></ion-input>
+            </ion-item>
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Type</ion-label>
+              <ion-select [(ngModel)]="editType" interface="popover">
+                <ion-select-option value="Fixed">Fixed</ion-select-option>
+                <ion-select-option value="EB">EB</ion-select-option>
+                <ion-select-option value="Lift">Lift</ion-select-option>
+                <ion-select-option value="Variable">Variable</ion-select-option>
+              </ion-select>
+            </ion-item>
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Description</ion-label>
+              <ion-textarea [(ngModel)]="editDescription" placeholder="Notes..."></ion-textarea>
+            </ion-item>
+          </ion-list>
+          
+          <ion-button expand="block" color="success" class="ion-margin-top btn-black-text" (click)="saveExpenseEdit()">
+            <ion-icon name="save-outline" slot="start"></ion-icon>
+            Save Changes
+          </ion-button>
+        </div>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+
+  <!-- ADD LIFT LOG MODAL -->
+  <ion-modal [isOpen]="showAddLiftLogModal" (didDismiss)="closeAddLiftLog()" class="edit-expense-modal">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar color="primary">
+          <ion-title>Add Lift Service Log</ion-title>
+          <ion-buttons slot="end">
+            <ion-button (click)="closeAddLiftLog()">Cancel</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+
+      <ion-content class="ion-padding">
+        <div class="edit-panel">
+          <ion-list lines="none">
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Service Category</ion-label>
+              <ion-input [(ngModel)]="addLiftCategory" type="text" placeholder="e.g. Lift Door Repair"></ion-input>
+            </ion-item>
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Amount (Rs.)</ion-label>
+              <ion-input [(ngModel)]="addLiftAmount" type="number" placeholder="Amount paid"></ion-input>
+            </ion-item>
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Date</ion-label>
+              <ion-input [(ngModel)]="addLiftDate" type="date"></ion-input>
+            </ion-item>
+            <ion-item class="input-item ion-margin-bottom">
+              <ion-label position="stacked">Service Details</ion-label>
+              <ion-textarea [(ngModel)]="addLiftDescription" placeholder="Notes about the service..."></ion-textarea>
+            </ion-item>
+          </ion-list>
+          
+          <ion-button expand="block" color="success" class="ion-margin-top btn-black-text" (click)="saveAddLiftLog()">
+            <ion-icon name="save-outline" slot="start"></ion-icon>
+            Save Log Entry
+          </ion-button>
+        </div>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
 </ion-content>
 
 <style>
@@ -240,6 +381,9 @@ ion-segment-button {
   color: #000000;
 }
 ion-segment-button ion-label {
+  color: #000000 !important;
+}
+.text-black {
   color: #000000 !important;
 }
 .expense-card {
@@ -403,5 +547,24 @@ ion-segment-button ion-label {
   font-size: 10px;
   color: #000000;
   margin: 4px 0;
+}
+
+.edit-expense-modal {
+  --height: 80%;
+  --border-radius: 20px;
+}
+.edit-panel {
+  padding: 10px 0;
+}
+.btn-black-text {
+  --color: #000000 !important;
+  color: #000000 !important;
+  font-weight: 700;
+}
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 8px;
 }
 </style>

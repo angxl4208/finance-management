@@ -79,18 +79,16 @@
   <!-- Interactive SVG Analytics Charts -->
   <ion-row>
     <!-- Circular gauge for collections -->
-    <ion-col size="12" size-lg="5">
-      <ion-card class="analytics-card">
+    <ion-col size="12" size-md="6">
+      <ion-card class="analytics-card same-height">
         <ion-card-header>
-          <ion-card-subtitle>COLLECTION RATE</ion-card-subtitle>
-          <ion-card-title>Status Distribution</ion-card-title>
+          <ion-card-title>Total Collection</ion-card-title>
         </ion-card-header>
         <ion-card-content class="ion-text-center">
           <div class="svg-donut-container">
             <svg viewBox="0 0 42 42" class="donut-chart">
               <circle class="donut-hole" cx="21" cy="21" r="15.91549430918954" fill="#ffffff"></circle>
               <circle class="donut-ring" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#f1f3f5" stroke-width="4"></circle>
-              <!-- Filled segment representing Paid status -->
               <circle class="donut-segment" cx="21" cy="21" r="15.91549430918954" 
                       fill="transparent" stroke="#28a745" stroke-width="4"
                       [attr.stroke-dasharray]="strokeDashArray" stroke-dashoffset="0"
@@ -120,48 +118,38 @@
       </ion-card>
     </ion-col>
 
-    <!-- Historical Inflow vs Outflow Bar Chart -->
-    <ion-col size="12" size-lg="7">
-      <ion-card class="analytics-card">
+    <!-- Expenses Bar Chart -->
+    <ion-col size="12" size-md="6">
+      <ion-card class="analytics-card same-height">
         <ion-card-header>
-          <ion-card-subtitle>MONTHLY COMPARISON</ion-card-subtitle>
-          <ion-card-title>Inflows vs Outflows (Jan - Jun)</ion-card-title>
+          <ion-card-title>Expenses Overview</ion-card-title>
         </ion-card-header>
         <ion-card-content>
-          <!-- SVG Bar Chart -->
           <div class="svg-bar-container">
             <svg class="bar-chart-svg" viewBox="0 0 320 160">
-              <!-- Y-axis reference lines -->
               <line x1="30" y1="15" x2="310" y2="15" stroke="#e9ecef" stroke-dasharray="2" />
               <line x1="30" y1="55" x2="310" y2="55" stroke="#e9ecef" stroke-dasharray="2" />
               <line x1="30" y1="95" x2="310" y2="95" stroke="#e9ecef" stroke-dasharray="2" />
               <line x1="30" y1="135" x2="310" y2="135" stroke="#dee2e6" stroke-width="1.5" />
 
-              <!-- Y-axis Labels (max val, 50%, 0) -->
               <text x="5" y="20" fill="#868e96" font-size="8">100K</text>
               <text x="5" y="75" fill="#868e96" font-size="8">50K</text>
               <text x="5" y="135" fill="#868e96" font-size="8">0</text>
 
-              <!-- Bars rendering -->
               <g *ngFor="let data of historicalData; let i = index">
-                <!-- Group offset: i * 46 + 40 -->
-                <!-- Inflow Bar (Greenish Blue) -->
                 <rect [attr.x]="i * 45 + 42" [attr.y]="getBarY(data.inflow, getMaxValue())"
                       [attr.width]="13" [attr.height]="getBarHeight(data.inflow, getMaxValue())"
                       rx="2" fill="url(#inflowGrad)" class="chart-bar" />
                 
-                <!-- Outflow Bar (Soft Red) -->
                 <rect [attr.x]="i * 45 + 57" [attr.y]="getBarY(data.outflow, getMaxValue())"
                       [attr.width]="13" [attr.height]="getBarHeight(data.outflow, getMaxValue())"
                       rx="2" fill="url(#outflowGrad)" class="chart-bar" />
 
-                <!-- X Axis Labels -->
                 <text [attr.x]="i * 45 + 56" y="150" fill="#495057" font-size="10" font-weight="600" text-anchor="middle">
                   {{ data.label }}
                 </text>
               </g>
 
-              <!-- Gradients Definition -->
               <defs>
                 <linearGradient id="inflowGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="#40c057" />
@@ -178,11 +166,11 @@
           <div class="chart-legend ion-margin-top">
             <div class="legend-item">
               <div class="legend-color inflow"></div>
-              <span>Inflow (Maintenance Collected)</span>
+              <span>Inflow</span>
             </div>
             <div class="legend-item">
               <div class="legend-color outflow"></div>
-              <span>Outflow (Apartment Expenses)</span>
+              <span>Outflow</span>
             </div>
           </div>
         </ion-card-content>
@@ -246,6 +234,17 @@
 .bg-light {
   --background: #f8f9fa;
 }
+.same-height {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.same-height ion-card-content {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
 .welcome-banner {
   position: relative;
   background: linear-gradient(135deg, #1a252c, #343a40);
@@ -288,7 +287,7 @@
 }
 .banner-content p {
   margin: 0;
-  color: #adb5bd;
+  color: #ffffff; /* Keeping banner text white for contrast on dark background */
   font-size: 14px;
 }
 .kpi-card {
@@ -333,7 +332,7 @@
 }
 .kpi-data .label {
   font-size: 11px;
-  color: #868e96;
+  color: #000000; /* Black */
   text-transform: uppercase;
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -342,11 +341,11 @@
   margin: 4px 0;
   font-weight: 800;
   font-size: 20px;
-  color: #212529;
+  color: #000000; /* Black */
 }
 .kpi-data .subtext {
   font-size: 11px;
-  color: #6c757d;
+  color: #000000; /* Black */
 }
 
 .text-success { color: #28a745; }
@@ -386,7 +385,7 @@
 .donut-text p {
   margin: 0;
   font-size: 11px;
-  color: #868e96;
+  color: #000000; /* Black */
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -399,7 +398,7 @@
   display: flex;
   align-items: center;
   font-size: 12px;
-  color: #495057;
+  color: #000000; /* Black */
 }
 .legend-color {
   width: 10px;

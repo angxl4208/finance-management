@@ -67,13 +67,13 @@ export class Tab4Page implements OnInit {
     }
   }
 
-  sendBroadcast() {
+  async sendBroadcast() {
     if (!this.broadcastMessage.trim()) {
       return;
     }
 
     // Trigger service broadcast
-    this.dataService.broadcastNotification(
+    await this.dataService.broadcastNotification(
       this.broadcastType,
       this.broadcastMessage,
       this.broadcastTarget
