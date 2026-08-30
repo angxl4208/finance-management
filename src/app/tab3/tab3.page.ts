@@ -10,6 +10,8 @@ import { ToastController, AlertController } from '@ionic/angular';
 })
 export class Tab3Page implements OnInit {
   expenses: Expense[] = [];
+  currentMonth: string = '';
+  monthsList: string[] = [];
 
   // Filtered expense lists
   fixedExpenses: Expense[] = [];
@@ -57,10 +59,19 @@ export class Tab3Page implements OnInit {
   ) {}
 
   ngOnInit() {
+    this.monthsList = this.dataService.getMonthsList();
+    this.dataService.getCurrentMonth().subscribe(m => {
+      this.currentMonth = m;
+    });
+
     this.dataService.getExpenses().subscribe(list => {
       this.expenses = list;
       this.categorizeExpenses();
     });
+  }
+
+  onMonthChange() {
+    this.dataService.setCurrentMonth(this.currentMonth);
   }
 
   categorizeExpenses() {

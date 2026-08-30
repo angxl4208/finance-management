@@ -1,0 +1,2042 @@
+diff --git a/src/app/services/data.service.ts b/src/app/services/data.service.ts
+index ca01d25..dc6b9a3 100644
+--- a/src/app/services/data.service.ts
++++ b/src/app/services/data.service.ts
+@@ -48,13 +48,15 @@ export class DataService {
+   private residents$ = new BehaviorSubject<Resident[]>([]);
+   private expenses$ = new BehaviorSubject<Expense[]>([]);
+   private notifications$ = new BehaviorSubject<SMSNotification[]>([]);
+-  private currentMonth$ = new BehaviorSubject<string>('June 2026');
++  private currentMonth$ = new BehaviorSubject<string>('');
++  private lastFetchedResidentsRaw: any[] = [];
+ 
+   // Constants
+   readonly MAINTENANCE_FEE = 3000;
+   readonly TOTAL_HOUSES = 28;
+ 
+   constructor(private supabase: SupabaseService) {
++    this.currentMonth$.next(this.getCurrentMonthString());
+     this.refreshAllData();
+   }
+ 
+@@ -107,23 +109,41 @@ export class DataService {
+       return;
+     }
+ 
+-    const mapped: Resident[] = data.map((r: any) => ({
+-      id: r.id,
+-      flatNumber: r.flat_number,
+-      ownerName: r.owner_name,
+-      mobileNumber: r.mobile_number,
+-      paymentMethod: r.payment_method,
+-      paymentStatus: r.payment_status,
+-      dueAmount: Number(r.due_amount),
+-      paymentHistory: r.payment_history.map((h: any) => ({
+-        id: h.id,
+-        month: h.month,
+-        amount: Number(h.amount),
+-        paidDate: h.paid_date,
+-        paymentMethod: h.payment_method,
+-        receiptNumber: h.receipt_number
+-      }))
+-    }));
++    this.lastFetchedResidentsRaw = data;
++    this.refreshResidentsList();
++  }
++
++  private refreshResidentsList() {
++    if (!this.lastFetchedResidentsRaw) return;
++
++    const mapped: Resident[] = this.lastFetchedResidentsRaw.map((r: any) => {
++      const tempResident: Resident = {
++        id: r.id,
++        flatNumber: r.flat_number,
++        ownerName: r.owner_name,
++        mobileNumber: r.mobile_number,
++        paymentMethod: r.payment_method,
++        paymentStatus: r.payment_status,
++        dueAmount: Number(r.due_amount),
++        paymentHistory: r.payment_history.map((h: any) => ({
++          id: h.id,
++          month: h.month,
++          amount: Number(h.amount),
++          paidDate: h.paid_date,
++          paymentMethod: h.payment_method,
++          receiptNumber: h.receipt_number
++        }))
++      };
++
++      // Calculate dynamic status and due amount for the current selected month
++      const { status, due } = this.calculateResidentStatusForMonth(tempResident, this.currentMonth$.value);
++      tempResident.paymentStatus = status;
++      tempResident.dueAmount = due;
++      return tempResident;
++    });
++
++    // Sort residents alphanumerically by flat number (e.g. A1, A2, A3, A4, B1...)
++    mapped.sort((a, b) => a.flatNumber.localeCompare(b.flatNumber, undefined, { numeric: true, sensitivity: 'base' }));
+ 
+     this.residents$.next(mapped);
+   }
+@@ -380,12 +400,131 @@ export class DataService {
+     }
+   }
+ 
++  // Month Helpers
++  getCurrentMonthString(): string {
++    const now = new Date();
++    return now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); // e.g. "July 2026"
++  }
++
++  parseMonthString(monthStr: string) {
++    const parts = monthStr.split(' ');
++    const monthNames = [
++      'January', 'February', 'March', 'April', 'May', 'June',
++      'July', 'August', 'September', 'October', 'November', 'December'
++    ];
++    const monthIndex = monthNames.indexOf(parts[0]);
++    const year = parseInt(parts[1], 10);
++    return { monthIndex, year };
++  }
++
++  isMonthPastDue(monthString: string): boolean {
++    const currentMonthStr = this.getCurrentMonthString();
++    if (monthString === currentMonthStr) {
++      return new Date().getDate() > 10;
++    }
++    const selectedDate = new Date("1 " + monthString);
++    const currentDate = new Date("1 " + currentMonthStr);
++    return selectedDate < currentDate;
++  }
++
++  calculateResidentStatusForMonth(r: Resident, month: string): { status: 'Paid' | 'Pending' | 'Overdue', due: number } {
++    const payments = (r.paymentHistory || []).filter(h => h.month === month);
++    const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
++    const due = Math.max(0, this.MAINTENANCE_FEE - totalPaid);
++
++    if (due === 0) {
++      return { status: 'Paid', due: 0 };
++    }
++
++    const isPastDue = this.isMonthPastDue(month);
++    return {
++      status: isPastDue ? 'Overdue' : 'Pending',
++      due: due
++    };
++  }
++
++  setCurrentMonth(month: string) {
++    this.currentMonth$.next(month);
++    this.refreshResidentsList();
++  }
++
++  getMonthsList(): string[] {
++    const currentMonthStr = this.getCurrentMonthString();
++    const { monthIndex, year } = this.parseMonthString(currentMonthStr);
++    const monthsList: string[] = [];
++    const monthNames = [
++      'January', 'February', 'March', 'April', 'May', 'June',
++      'July', 'August', 'September', 'October', 'November', 'December'
++    ];
++
++    for (let i = 0; i < 12; i++) {
++      let targetMonthIndex = monthIndex - i;
++      let targetYear = year;
++      if (targetMonthIndex < 0) {
++        targetMonthIndex += 12;
++        targetYear -= 1;
++      }
++      monthsList.push(`${monthNames[targetMonthIndex]} ${targetYear}`);
++    }
++    return monthsList;
++  }
++
++  getHistoricalChartData(currentMonthStr: string) {
++    const { monthIndex, year } = this.parseMonthString(currentMonthStr);
++    const chartData = [];
++    const monthNames = [
++      'January', 'February', 'March', 'April', 'May', 'June',
++      'July', 'August', 'September', 'October', 'November', 'December'
++    ];
++    const monthAbbr = [
++      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
++      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
++    ];
++
++    for (let i = 5; i >= 0; i--) {
++      let targetMonthIndex = monthIndex - i;
++      let targetYear = year;
++      if (targetMonthIndex < 0) {
++        targetMonthIndex += 12;
++        targetYear -= 1;
++      }
++
++      const targetMonthLong = `${monthNames[targetMonthIndex]} ${targetYear}`;
++      const label = monthAbbr[targetMonthIndex];
++      
++      let inflow = 0;
++      this.residentsValue.forEach(r => {
++        const records = r.paymentHistory || [];
++        const monthlyRecs = records.filter(h => h.month === targetMonthLong);
++        inflow += monthlyRecs.reduce((sum, h) => sum + h.amount, 0);
++      });
++
++      const expenses = this.expensesValue;
++      const monthlyExpenses = expenses.filter(e => {
++        if (e.type === 'Fixed') return true;
++        const expDate = new Date(e.date);
++        return expDate.getMonth() === targetMonthIndex && expDate.getFullYear() === targetYear;
++      });
++      const outflow = monthlyExpenses.reduce((sum, e) => sum + e.amount, 0);
++
++      chartData.push({
++        label,
++        inflow,
++        outflow
++      });
++    }
++
++    return chartData;
++  }
++
+   // Financial Summary Computations
+-  getMonthlySummary(month: string = 'June 2026') {
++  getMonthlySummary(month: string) {
++    if (!month) {
++      month = this.getCurrentMonthString();
++    }
+     const residents = this.residentsValue;
+     const expenses = this.expensesValue;
+ 
+-    // Collections
+     let totalCollected = 0;
+     let totalPending = 0;
+     let totalOverdue = 0;
+@@ -394,26 +533,29 @@ export class DataService {
+     let paidCount = 0;
+ 
+     residents.forEach(r => {
+-      if (r.paymentStatus === 'Paid') {
++      const { status, due } = this.calculateResidentStatusForMonth(r, month);
++      
++      if (status === 'Paid') {
+         paidCount++;
+-        // Find payment record for this month
+         const records = r.paymentHistory || [];
+-        const record = records.find(h => h.month === month);
+-        totalCollected += record ? record.amount : this.MAINTENANCE_FEE;
+-      } else if (r.paymentStatus === 'Pending') {
++        const record = records.filter(h => h.month === month);
++        const amountPaid = record.reduce((sum, h) => sum + h.amount, 0);
++        totalCollected += amountPaid > 0 ? amountPaid : this.MAINTENANCE_FEE;
++      } else if (status === 'Pending') {
+         pendingCount++;
+-        totalPending += r.dueAmount;
+-      } else if (r.paymentStatus === 'Overdue') {
++        totalPending += due;
++      } else if (status === 'Overdue') {
+         overdueCount++;
+-        totalOverdue += r.dueAmount;
++        totalOverdue += due;
+       }
+     });
+ 
+-    // Expenses for this specific month
++    const { monthIndex, year } = this.parseMonthString(month);
++
+     const monthlyExpensesList = expenses.filter(e => {
+       if (e.type === 'Fixed') return true; 
+       const expDate = new Date(e.date);
+-      return expDate.getMonth() === 5 && expDate.getFullYear() === 2026; // June
++      return expDate.getMonth() === monthIndex && expDate.getFullYear() === year;
+     });
+ 
+     const totalExpenses = monthlyExpensesList.reduce((sum, e) => sum + e.amount, 0);
+diff --git a/src/app/tab1/tab1.page.html b/src/app/tab1/tab1.page.html
+index 4e33fe6..aa67c7c 100644
+--- a/src/app/tab1/tab1.page.html
++++ b/src/app/tab1/tab1.page.html
+@@ -3,6 +3,13 @@
+     <ion-title>
+       Igloo Sandstone Admin
+     </ion-title>
++    <ion-buttons slot="end">
++      <ion-item lines="none" class="toolbar-month-select">
++        <ion-select [(ngModel)]="currentMonth" (ionChange)="onMonthChange()" interface="popover">
++          <ion-select-option *ngFor="let m of monthsList" [value]="m">{{ m }}</ion-select-option>
++        </ion-select>
++      </ion-item>
++    </ion-buttons>
+   </ion-toolbar>
+ </ion-header>
+ 
+diff --git a/src/app/tab1/tab1.page.ts b/src/app/tab1/tab1.page.ts
+index ad14085..f5cba71 100644
+--- a/src/app/tab1/tab1.page.ts
++++ b/src/app/tab1/tab1.page.ts
+@@ -9,22 +9,13 @@ import { ToastController } from '@ionic/angular';
+   standalone: false,
+ })
+ export class Tab1Page implements OnInit {
+-  currentMonth: string = 'June 2026';
++  currentMonth: string = '';
+   summary: any = null;
+-
+-  // Chart properties
+   paidPercent: number = 0;
+   strokeDashArray: string = '0, 100';
+ 
+-  // Inflow vs Outflow Historical Data (for SVG rendering)
+-  historicalData = [
+-    { label: 'Jan', inflow: 84000, outflow: 34600 },
+-    { label: 'Feb', inflow: 84000, outflow: 34600 },
+-    { label: 'Mar', inflow: 84000, outflow: 109600 }, // EB + Lift 1 AMC
+-    { label: 'Apr', inflow: 84000, outflow: 79600 },  // Lift 2 AMC
+-    { label: 'May', inflow: 84000, outflow: 64600 },  // EB
+-    { label: 'Jun', inflow: 60000, outflow: 34600 }   // Current June partial
+-  ];
++  historicalData: any[] = [];
++  monthsList: string[] = [];
+ 
+   constructor(
+     private dataService: DataService,
+@@ -32,88 +23,76 @@ export class Tab1Page implements OnInit {
+   ) {}
+ 
+   ngOnInit() {
++    this.monthsList = this.dataService.getMonthsList();
+     this.dataService.getCurrentMonth().subscribe(m => {
+       this.currentMonth = m;
++      this.updateSummary();
+     });
++    
++    // Refresh calculations when residents or expenses change
++    this.dataService.getResidents().subscribe(() => this.updateSummary());
++    this.dataService.getExpenses().subscribe(() => this.updateSummary());
++  }
+ 
+-    this.dataService.getResidents().subscribe(() => {
+-      this.refreshData();
+-    });
+-
+-    this.dataService.getExpenses().subscribe(() => {
+-      this.refreshData();
+-    });
++  onMonthChange() {
++    this.dataService.setCurrentMonth(this.currentMonth);
+   }
+ 
+-  refreshData() {
++  updateSummary() {
+     this.summary = this.dataService.getMonthlySummary(this.currentMonth);
++    if (!this.summary) return;
++
++    // Calculate Percent for Gauge
++    const target = 28 * 3000; // 84,000
++    this.paidPercent = (this.summary.totalCollected / target) * 100;
+     
+-    // Recalculate collection percentage
+-    if (this.summary) {
+-      const totalCount = this.summary.paidCount + this.summary.pendingCount + this.summary.overdueCount;
+-      if (totalCount > 0) {
+-        this.paidPercent = (this.summary.paidCount / totalCount) * 100;
+-        
+-        // Circular progress values
+-        // Circumference of radius 15.915 is exactly 100
+-        const strokeLength = this.paidPercent;
+-        const emptyLength = 100 - strokeLength;
+-        this.strokeDashArray = `${strokeLength}, ${emptyLength}`;
+-      }
+-    }
++    // SVG Dash Array Calculation (Circumference is ~100 for 15.9r)
++    this.strokeDashArray = `${this.paidPercent}, 100`;
++
++    // Calculate historical inflows and outflows dynamically
++    this.historicalData = this.dataService.getHistoricalChartData(this.currentMonth);
++  }
++
++  // Chart Helpers
++  getMaxValue() {
++    const values = this.historicalData.map(d => Math.max(d.inflow, d.outflow));
++    return Math.max(...values, 100000); // Scale up to at least 100K
++  }
++
++  getBarHeight(value: number, max: number) {
++    return (value / max) * 120; // Max height in SVG units
++  }
+ 
+-    // Update June inflow based on actual collections
+-    if (this.summary) {
+-      const juneData = this.historicalData.find(d => d.label === 'Jun');
+-      if (juneData) {
+-        juneData.inflow = this.summary.totalCollected;
+-        juneData.outflow = this.summary.totalExpenses;
+-      }
+-    }
++  getBarY(value: number, max: number) {
++    return 135 - this.getBarHeight(value, max); // Y starts from bottom (135)
+   }
+ 
++  // Bulk SMS Operations
+   async sendBulkDueReminders() {
++    if (!this.summary || this.summary.pendingCount === 0) return;
++    
+     await this.dataService.sendBulkReminders('Due Reminder');
++    
+     const toast = await this.toastCtrl.create({
+-      message: `Due reminder SMS notifications sent to ${this.summary.pendingCount} pending residents!`,
++      message: `Friendly Due Reminders sent to ${this.summary.pendingCount} residents!`,
+       duration: 3000,
+       color: 'warning',
+-      position: 'bottom'
++      position: 'top'
+     });
+     await toast.present();
+-    this.refreshData();
+   }
+ 
+   async sendBulkOverdueReminders() {
++    if (!this.summary || this.summary.overdueCount === 0) return;
++
+     await this.dataService.sendBulkReminders('Overdue Reminder');
++
+     const toast = await this.toastCtrl.create({
+-      message: `Overdue warning SMS notifications sent to ${this.summary.overdueCount} overdue residents!`,
++      message: `Overdue Payment Warnings sent to ${this.summary.overdueCount} residents!`,
+       duration: 3000,
+       color: 'danger',
+-      position: 'bottom'
++      position: 'top'
+     });
+     await toast.present();
+-    this.refreshData();
+-  }
+-
+-  // Helper methods to calculate SVG chart coordinates
+-  getMaxValue(): number {
+-    let maxVal = 0;
+-    this.historicalData.forEach(d => {
+-      if (d.inflow > maxVal) maxVal = d.inflow;
+-      if (d.outflow > maxVal) maxVal = d.outflow;
+-    });
+-    return maxVal || 120000;
+-  }
+-
+-  getBarHeight(value: number, maxVal: number): number {
+-    const chartHeight = 120; // Max height in SVG
+-    return (value / maxVal) * chartHeight;
+-  }
+-
+-  getBarY(value: number, maxVal: number): number {
+-    const chartHeight = 120;
+-    const padding = 15;
+-    return padding + (chartHeight - this.getBarHeight(value, maxVal));
+   }
+-}
++}
+\ No newline at end of file
+diff --git a/src/app/tab2/tab2.page.html b/src/app/tab2/tab2.page.html
+index 2edd02d..70906ba 100644
+--- a/src/app/tab2/tab2.page.html
++++ b/src/app/tab2/tab2.page.html
+@@ -1,732 +1,27 @@
+-<ion-header [translucent]="true">
+-  <ion-toolbar color="primary">
+-    <ion-title>
+-      Resident Directory & Payments
+-    </ion-title>
+-    <ion-buttons slot="end">
+-      <ion-button (click)="openAddResident()">
+-        <ion-icon name="add-outline" slot="icon-only"></ion-icon>
+-      </ion-button>
+-    </ion-buttons>
++<ion-header>
++  <ion-toolbar>
++    <ion-title>Residents</ion-title>
+   </ion-toolbar>
+ </ion-header>
+ 
+-<ion-content [fullscreen]="true" class="bg-light">
+-  <!-- Search & Filter Controls -->
+-  <div class="search-container ion-padding-horizontal ion-padding-top">
+-    <ion-searchbar [(ngModel)]="searchTerm" (ionInput)="applyFilters()" placeholder="Search Flat, Name or Phone..." class="custom-searchbar"></ion-searchbar>
+-    
+-    <ion-grid class="ion-no-padding filters-grid">
+-      <ion-row>
+-        <ion-col size="6" class="ion-no-padding ion-padding-end">
+-          <ion-item lines="none" class="filter-item">
+-            <ion-label>Status</ion-label>
+-            <ion-select [(ngModel)]="statusFilter" (ionChange)="applyFilters()" interface="popover">
+-              <ion-select-option value="All">All Statuses</ion-select-option>
+-              <ion-select-option value="Paid">Paid</ion-select-option>
+-              <ion-select-option value="Pending">Pending</ion-select-option>
+-              <ion-select-option value="Overdue">Overdue</ion-select-option>
+-            </ion-select>
+-          </ion-item>
+-        </ion-col>
+-        <ion-col size="6" class="ion-no-padding">
+-          <ion-item lines="none" class="filter-item">
+-            <ion-label>Mode</ion-label>
+-            <ion-select [(ngModel)]="methodFilter" (ionChange)="applyFilters()" interface="popover">
+-              <ion-select-option value="All">All Modes</ion-select-option>
+-              <ion-select-option value="Bank Transfer">Bank Transfer</ion-select-option>
+-              <ion-select-option value="Cash">Cash</ion-select-option>
+-            </ion-select>
+-          </ion-item>
+-        </ion-col>
+-      </ion-row>
+-    </ion-grid>
+-  </div>
+-
+-  <!-- Residents Directory list -->
+-  <div class="directory-container ion-padding-horizontal">
+-    <div class="directory-header">
+-      <span class="text-muted">Houses Found: {{ filteredResidents.length }} of 28</span>
+-    </div>
+-
+-    <!-- Cards list -->
+-    <div *ngFor="let resident of filteredResidents; trackBy: trackByResident" class="flat-card" [ngClass]="{'expanded': expandedResId === resident.id}">
+-      
+-      <!-- Card Summary Header -->
+-      <div class="flat-card-summary" (click)="toggleExpandFlat(resident.id)">
+-        <div class="avatar" [ngClass]="resident.paymentStatus.toLowerCase()">
+-          {{ getFlatOwnerInitials(resident.ownerName) }}
+-        </div>
+-        <div class="info">
+-          <div class="flat-num-row">
+-            <span class="flat-num-mini">{{ resident.flatNumber }}</span>
+-            <span class="method-badge" [ngClass]="resident.paymentMethod.toLowerCase().replace(' ', '-')">
+-              {{ resident.paymentMethod }}
+-            </span>
+-          </div>
+-          <span class="owner-name">{{ resident.ownerName }}</span>
+-        </div>
+-        <div class="status-action">
+-          <ion-badge [color]="getStatusBadgeColor(resident.paymentStatus)">
+-            {{ resident.paymentStatus }}
+-          </ion-badge>
+-          <ion-icon [name]="expandedResId === resident.id ? 'chevron-up-outline' : 'chevron-down-outline'" class="arrow-icon"></ion-icon>
+-        </div>
+-      </div>
+-
+-      <!-- Expanded Detail Panel -->
+-      <div class="flat-card-detail" *ngIf="expandedResId === resident.id">
+-        
+-        <!-- EDIT STATE -->
+-        <div *ngIf="editingResId === resident.id" class="edit-panel animate__animated animate__fadeIn">
+-          <h5>Edit Owner Details</h5>
+-          <ion-list lines="none">
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Flat Number</ion-label>
+-              <ion-input [(ngModel)]="editFlatNumber" type="text" placeholder="e.g. A1"></ion-input>
+-            </ion-item>
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Owner Full Name</ion-label>
+-              <ion-input [(ngModel)]="editName" type="text" placeholder="Full Name"></ion-input>
+-            </ion-item>
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Mobile Number</ion-label>
+-              <ion-input [(ngModel)]="editMobile" type="tel" placeholder="Mobile No"></ion-input>
+-            </ion-item>
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Default Payment Mode</ion-label>
+-              <ion-select [(ngModel)]="editMethod" interface="popover">
+-                <ion-select-option value="Bank Transfer">Bank Transfer</ion-select-option>
+-                <ion-select-option value="Cash">Cash</ion-select-option>
+-              </ion-select>
+-            </ion-item>
+-          </ion-list>
+-          <div class="edit-buttons">
+-            <ion-button size="small" fill="outline" color="medium" (click)="cancelEdit()">Cancel</ion-button>
+-            <ion-button size="small" color="primary" (click)="saveResidentEdit(resident)" class="btn-black-text">Save Changes</ion-button>
+-          </div>
+-        </div>
+-
+-        <!-- VIEW STATE (DEFAULT) -->
+-        <div *ngIf="editingResId !== resident.id" class="view-panel animate__animated animate__fadeIn">
+-          
+-          <!-- Quick Contact info and Edit Trigger -->
+-          <div class="detail-contact-row">
+-            <div class="view-panel-text-black">
+-              <p><strong>Mobile:</strong> {{ resident.mobileNumber }}</p>
+-              <p><strong>Due Fees:</strong> <span [ngClass]="resident.dueAmount > 0 ? 'text-danger' : 'text-success'">Rs. {{ resident.dueAmount }}</span></p>
+-            </div>
+-            <ion-button size="small" fill="outline" color="primary" (click)="startEdit(resident)">
+-              <ion-icon name="create-outline" slot="icon-only"></ion-icon>
+-            </ion-button>
+-          </div>
+-
+-          <div class="divider"></div>
+-
+-          <!-- Section Tabs (Record Payment | SMS reminders | History) -->
+-          <ion-segment value="pay" #expandedSegment>
+-            <ion-segment-button value="pay">
+-              <ion-label>Collect</ion-label>
+-            </ion-segment-button>
+-            <ion-segment-button value="sms">
+-              <ion-label>SMS</ion-label>
+-            </ion-segment-button>
+-            <ion-segment-button value="history">
+-              <ion-label>History</ion-label>
+-            </ion-segment-button>
+-          </ion-segment>
+-
+-          <!-- COLLECT TAB -->
+-          <div *ngIf="expandedSegment.value === 'pay'" class="tab-content">
+-            <div *ngIf="resident.paymentStatus === 'Paid'" class="paid-success-alert">
+-              <ion-icon name="checkmark-circle-outline"></ion-icon>
+-              <p>Maintenance fee for this month is fully paid!</p>
+-            </div>
+-            
+-            <div *ngIf="resident.paymentStatus !== 'Paid'" class="collect-form">
+-              <ion-list lines="none">
+-                <ion-item class="edit-input-item">
+-                  <ion-label position="stacked">Payment Mode</ion-label>
+-                  <ion-select [(ngModel)]="payMethod" interface="popover">
+-                    <ion-select-option value="Bank Transfer">Bank Transfer</ion-select-option>
+-                    <ion-select-option value="Cash">Cash</ion-select-option>
+-                  </ion-select>
+-                </ion-item>
+-                <ion-item class="edit-input-item">
+-                  <ion-label position="stacked">Amount Paid (Rs.)</ion-label>
+-                  <ion-input [(ngModel)]="payAmount" type="number"></ion-input>
+-                </ion-item>
+-              </ion-list>
+-              <ion-button expand="block" color="success" size="small" (click)="submitPayment(resident)" class="btn-black-text">
+-                <ion-icon name="checkmark-done-outline" slot="start"></ion-icon>
+-                Confirm Collection
+-              </ion-button>
+-            </div>
+-          </div>
+-
+-          <!-- SMS REMINDER TAB -->
+-          <div *ngIf="expandedSegment.value === 'sms'" class="tab-content">
+-            <div class="reminder-triggers">
+-              <ion-button size="small" color="warning" [disabled]="resident.paymentStatus === 'Paid'" (click)="triggerReminder(resident, 'Due Reminder')">
+-                Send Due Alert
+-              </ion-button>
+-              <ion-button size="small" color="danger" [disabled]="resident.paymentStatus !== 'Overdue'" (click)="triggerReminder(resident, 'Overdue Reminder')">
+-                Send Overdue Warning
+-              </ion-button>
+-            </div>
+-            
+-            <div class="custom-sms-form ion-margin-top">
+-              <p class="text-muted block-p">Send Custom SMS Announcement:</p>
+-              <ion-textarea [(ngModel)]="smsMessage" placeholder="Type message for this flat owner..." rows="2" class="sms-textarea"></ion-textarea>
+-              <ion-button expand="block" size="small" color="secondary" [disabled]="!smsMessage.trim()" (click)="sendManualSMS(resident)">
+-                <ion-icon name="send-outline" slot="start"></ion-icon>
+-                Send Message
+-              </ion-button>
+-            </div>
+-          </div>
+-
+-          <!-- HISTORY TAB -->
+-          <div *ngIf="expandedSegment.value === 'history'" class="tab-content">
+-            <div class="history-list">
+-              <div *ngFor="let record of resident.paymentHistory" class="history-item" (click)="openReceipt(record)">
+-                <div class="history-main">
+-                  <strong>{{ record.month }}</strong>
+-                  <span>Rs. {{ record.amount }}</span>
+-                </div>
+-                <div class="history-details">
+-                  <span class="method">{{ record.paymentMethod }}</span>
+-                  <span class="receipt-link">Receipt: {{ record.receiptNumber }}</span>
+-                </div>
+-              </div>
+-              <p *ngIf="!resident.paymentHistory || resident.paymentHistory.length === 0" class="text-black ion-text-center">No payment history available.</p>
+-            </div>
+-          </div>
+-
+-          <!-- DANGER ZONE -->
+-          <div class="divider"></div>
+-          <div class="danger-zone">
+-            <ion-button expand="block" size="small" fill="outline" color="danger" (click)="deleteResident(resident)">
+-              <ion-icon name="trash-outline" slot="start"></ion-icon>
+-              Delete Resident Record
+-            </ion-button>
+-          </div>
++<ion-content class="ion-padding">
+ 
+-        </div>
+-      </div>
+-    </div>
+-    
+-    <div *ngIf="filteredResidents.length === 0" class="empty-state ion-text-center ion-padding">
+-      <ion-icon name="search-outline" color="medium"></ion-icon>
+-      <p>No residents found matching the filters.</p>
+-    </div>
+-  </div>
++  <ion-button expand="block" (click)="addResident()">
++    Add Resident
++  </ion-button>
+ 
+-  <!-- RECEIPT MODAL -->
+-  <ion-modal [isOpen]="showReceiptModal" (didDismiss)="closeReceipt()" class="receipt-modal">
+-    <ng-template>
+-      <ion-header>
+-        <ion-toolbar color="dark">
+-          <ion-title>Maintenance Receipt</ion-title>
+-          <ion-buttons slot="end">
+-            <ion-button (click)="closeReceipt()">Close</ion-button>
+-          </ion-buttons>
+-        </ion-toolbar>
+-      </ion-header>
+-      
+-      <ion-content class="receipt-modal-content ion-padding">
+-        <div class="receipt-box" *ngIf="activeReceipt">
+-          <div class="receipt-header">
+-            <div class="logo-area">
+-              <ion-icon name="business-outline" color="primary"></ion-icon>
+-              <h2>IGLOO SANDSTONE</h2>
+-            </div>
+-            <div class="doc-title">
+-              <span>PAYMENT RECEIPT</span>
+-              <strong>{{ activeReceipt.receiptNumber }}</strong>
+-            </div>
+-          </div>
++  <ion-list>
++    <ion-item *ngFor="let r of residents">
++      <ion-label>
++        <h2>{{ r.name }}</h2>
++        <p>{{ r.flat }} | {{ r.phone }}</p>
++        <p>Status: {{ r.status }}</p>
++      </ion-label>
+ 
+-          <div class="receipt-body">
+-            <div class="receipt-row">
+-              <span class="label">Date Issued</span>
+-              <span class="value">{{ activeReceipt.paidDate }}</span>
+-            </div>
+-            <div class="receipt-row">
+-              <span class="label">Received From</span>
+-              <span class="value font-bold">{{ getOwnerNameByReceipt(activeReceipt.receiptNumber) }}</span>
+-            </div>
+-            <div class="receipt-row">
+-              <span class="label">Flat Number</span>
+-              <span class="value font-bold">{{ getFlatNumberByReceipt(activeReceipt.receiptNumber) }}</span>
+-            </div>
+-            <div class="receipt-row">
+-              <span class="label">Billing Month</span>
+-              <span class="value">{{ activeReceipt.month }}</span>
+-            </div>
+-            <div class="receipt-row">
+-              <span class="label">Payment Mode</span>
+-              <span class="value">{{ activeReceipt.paymentMethod }}</span>
+-            </div>
+-
+-            <div class="receipt-divider"></div>
+-
+-            <div class="receipt-row amount-row">
+-              <span class="label">Total Amount Paid</span>
+-              <span class="value amount">Rs. {{ activeReceipt.amount | number:'1.2-2' }}</span>
+-            </div>
+-          </div>
+-
+-          <div class="receipt-footer">
+-            <p>Thank you for your prompt maintenance payment. This is a computer-generated receipt, no signature is required.</p>
+-            <div class="seal">
+-              <ion-icon name="shield-checkmark-outline"></ion-icon>
+-              <span>Verified Paid</span>
+-            </div>
+-          </div>
+-        </div>
+-      </ion-content>
+-    </ng-template>
+-  </ion-modal>
+-
+-  <!-- ADD RESIDENT MODAL -->
+-  <ion-modal [isOpen]="showAddResidentModal" (didDismiss)="closeAddResident()" class="add-resident-modal">
+-    <ng-template>
+-      <ion-header>
+-        <ion-toolbar color="primary">
+-          <ion-title>Add New Resident</ion-title>
+-          <ion-buttons slot="end">
+-            <ion-button (click)="closeAddResident()">Cancel</ion-button>
+-          </ion-buttons>
+-        </ion-toolbar>
+-      </ion-header>
+-
+-      <ion-content class="ion-padding">
+-        <div class="edit-panel">
+-          <ion-list lines="none">
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Flat Number</ion-label>
+-              <ion-input [(ngModel)]="newFlatNumber" type="text" placeholder="e.g. A1"></ion-input>
+-            </ion-item>
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Owner Full Name</ion-label>
+-              <ion-input [(ngModel)]="newName" type="text" placeholder="Full Name"></ion-input>
+-            </ion-item>
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Mobile Number</ion-label>
+-              <ion-input [(ngModel)]="newMobile" type="tel" placeholder="Mobile No"></ion-input>
+-            </ion-item>
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Payment Mode</ion-label>
+-              <ion-select [(ngModel)]="newPaymentMethod" interface="popover">
+-                <ion-select-option value="Bank Transfer">Bank Transfer</ion-select-option>
+-                <ion-select-option value="Cash">Cash</ion-select-option>
+-              </ion-select>
+-            </ion-item>
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Payment Status</ion-label>
+-              <ion-select [(ngModel)]="newPaymentStatus" interface="popover">
+-                <ion-select-option value="Paid">Paid</ion-select-option>
+-                <ion-select-option value="Pending">Pending</ion-select-option>
+-                <ion-select-option value="Overdue">Overdue</ion-select-option>
+-              </ion-select>
+-            </ion-item>
+-            <ion-item class="edit-input-item">
+-              <ion-label position="stacked">Due Amount (Rs.)</ion-label>
+-              <ion-input [(ngModel)]="newDueAmount" type="number"></ion-input>
+-            </ion-item>
+-          </ion-list>
+-          
+-          <ion-button expand="block" color="success" class="ion-margin-top btn-black-text" (click)="saveNewResident()">
+-            <ion-icon name="save-outline" slot="start"></ion-icon>
+-            Add Resident
+-          </ion-button>
+-        </div>
+-      </ion-content>
+-    </ng-template>
+-  </ion-modal>
+-
+-</ion-content>
+-
+-<style>
+-.bg-light {
+-  --background: #f8f9fa;
+-}
+-.search-container {
+-  background: white;
+-  border-bottom: 1px solid #e9ecef;
+-}
+-.filters-grid {
+-  margin-top: 4px;
+-  margin-bottom: 12px;
+-}
+-.filter-item {
+-  --background: #f1f3f5;
+-  border-radius: 8px;
+-  font-size: 13px;
+-  --padding-start: 10px;
+-}
+-.filter-item ion-label {
+-  font-weight: 700;
+-  color: #495057;
+-}
+-.directory-container {
+-  margin-top: 10px;
+-}
+-.directory-header {
+-  margin-bottom: 10px;
+-  font-size: 12px;
+-  font-weight: 600;
+-}
+-.flat-card {
+-  background: white;
+-  border-radius: 12px;
+-  margin-bottom: 10px;
+-  border: 1px solid #e9ecef;
+-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+-  transition: all 0.3s ease;
+-}
+-.flat-card.expanded {
+-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+-  border-color: #adb5bd;
+-}
+-.flat-card-summary {
+-  display: flex;
+-  align-items: center;
+-  padding: 12px;
+-  cursor: pointer;
+-}
+-.avatar {
+-  width: 40px;
+-  height: 40px;
+-  border-radius: 20px;
+-  display: flex;
+-  align-items: center;
+-  justify-content: center;
+-  font-weight: 700;
+-  font-size: 13px;
+-  color: white;
+-  margin-right: 12px;
+-}
+-.avatar.paid { background: #28a745; }
+-.avatar.pending { background: #f39c12; }
+-.avatar.overdue { background: #dc3545; }
+-
+-.info {
+-  flex-grow: 1;
+-}
+-.flat-num-row {
+-  display: flex;
+-  align-items: center;
+-  gap: 8px;
+-}
+-.flat-num {
+-  font-weight: 700;
+-  font-size: 15px;
+-  color: #212529;
+-}
+-.method-badge {
+-  font-size: 9px;
+-  font-weight: 700;
+-  padding: 1px 6px;
+-  border-radius: 4px;
+-}
+-.method-badge.bank-transfer {
+-  background: rgba(102, 16, 242, 0.1);
+-  color: #6610f2;
+-}
+-.method-badge.cash {
+-  background: rgba(253, 126, 20, 0.1);
+-  color: #fd7e14;
+-}
+-.owner-name {
+-  font-size: 13px;
+-  color: #6c757d;
+-  display: block;
+-}
+-.status-action {
+-  display: flex;
+-  align-items: center;
+-  gap: 8px;
+-}
+-.arrow-icon {
+-  font-size: 16px;
+-  color: #868e96;
+-}
+-
+-.flat-card-detail {
+-  border-top: 1px solid #f1f3f5;
+-  padding: 12px;
+-  background: #fdfdfd;
+-  border-bottom-left-radius: 12px;
+-  border-bottom-right-radius: 12px;
+-}
+-.detail-contact-row {
+-  display: flex;
+-  justify-content: space-between;
+-  align-items: center;
+-  font-size: 13px;
+-  color: #000000; /* Black */
+-}
+-.view-panel-text-black p {
+-  color: #000000;
+-  margin: 3px 0;
+-}
+-.text-success { color: #28a745; }
+-.text-danger { color: #dc3545; }
+-.divider {
+-  height: 1px;
+-  background: #dee2e6;
+-  margin: 10px 0;
+-}
+-
+-/* Tabs & forms inside card */
+-ion-segment-button ion-label {
+-  color: #000000 !important;
+-  font-weight: 700;
+-}
+-.tab-content {
+-  padding-top: 12px;
+-}
+-.edit-panel h5 {
+-  margin: 0 0 10px 0;
+-  font-size: 14px;
+-  font-weight: 700;
+-}
+-.edit-input-item {
+-  --background: #f8f9fa;
+-  border-radius: 6px;
+-  border: 1px solid #dee2e6;
+-  margin-bottom: 8px;
+-  font-size: 15px;
+-  --padding-start: 10px;
+-  --color: #000000;
+-  color: #000000;
+-}
+-.edit-input-item ion-label {
+-  font-weight: 700;
+-  color: #000000;
+-  font-size: 14px;
+-}
+-.edit-input-item ion-input, .edit-input-item ion-select {
+-  --color: #000000;
+-  color: #000000;
+-}
+-.custom-searchbar {
+-  --background: #ffffff;
+-  --color: #ffffff;
+-  --placeholder-color: #ffffff;
+-  --icon-color: #000000;
+-  --clear-button-color: #000000;
+-  --border-radius: 8px;
+-  border: 1px solid #e9ecef;
+-}
+-.text-black {
+-  color: #000000 !important;
+-}
+-.flat-num-mini {
+-  font-weight: 800;
+-  font-size: 14px;
+-  color: #212529;
+-  margin-right: 4px;
+-}
+-.edit-buttons {
+-  display: flex;
+-  justify-content: flex-end;
+-  gap: 8px;
+-  margin-top: 10px;
+-}
+-.paid-success-alert {
+-  display: flex;
+-  align-items: center;
+-  background: rgba(40, 167, 69, 0.08);
+-  border: 1px solid rgba(40, 167, 69, 0.15);
+-  color: #28a745;
+-  padding: 10px;
+-  border-radius: 8px;
+-  font-size: 13px;
+-}
+-.paid-success-alert ion-icon {
+-  font-size: 20px;
+-  margin-right: 8px;
+-}
+-.paid-success-alert p {
+-  margin: 0;
+-  font-weight: 600;
+-  color: #000000; /* Success message text to black as requested */
+-}
+-.reminder-triggers {
+-  display: flex;
+-  gap: 8px;
+-}
+-.block-p {
+-  display: block;
+-  font-size: 11px;
+-  font-weight: 600;
+-  margin-bottom: 4px;
+-}
+-.sms-textarea {
+-  --background: #f8f9fa;
+-  border: 1px solid #dee2e6;
+-  border-radius: 6px;
+-  font-size: 13px;
+-  padding: 6px;
+-  margin-bottom: 8px;
+-  --color: #000000;
+-  color: #000000;
+-}
+-.history-list {
+-  max-height: 150px;
+-  overflow-y: auto;
+-}
+-.history-item {
+-  background: #ffffff; /* White background */
+-  padding: 10px;
+-  border-radius: 8px;
+-  margin-bottom: 8px;
+-  border: 1px solid #dee2e6; /* Clearer border */
+-  cursor: pointer;
+-  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+-}
+-.history-item:hover {
+-  background: #f8f9fa;
+-}
+-.history-main {
+-  display: flex;
+-  justify-content: space-between;
+-  font-size: 13px;
+-  font-weight: 700;
+-  color: #000000; /* Pitch black */
+-}
+-.history-details {
+-  display: flex;
+-  justify-content: space-between;
+-  font-size: 11px;
+-  color: #000000; /* Pitch black */
+-  margin-top: 4px;
+-}
+-.receipt-link {
+-  color: #1a73e8;
+-  text-decoration: underline;
+-  font-weight: 700;
+-}
+-.danger-zone {
+-  border-top: 1px dashed #ffc9c9;
+-  margin-top: 10px;
+-}
+-.empty-state {
+-  margin-top: 40px;
+-}
+-.empty-state ion-icon {
+-  font-size: 48px;
+-}
++      <ion-button color="danger" (click)="deleteResident(r.id)">
++        Delete
++      </ion-button>
++    </ion-item>
++  </ion-list>
+ 
+-/* Receipt Modal Styles */
+-.receipt-box {
+-  background: white;
+-  border: 1px dashed #ced4da;
+-  padding: 20px;
+-  border-radius: 8px;
+-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+-}
+-.receipt-header {
+-  display: flex;
+-  justify-content: space-between;
+-  align-items: center;
+-  border-bottom: 2px solid #212529;
+-  padding-bottom: 12px;
+-}
+-.logo-area {
+-  display: flex;
+-  align-items: center;
+-  gap: 8px;
+-}
+-.logo-area ion-icon {
+-  font-size: 28px;
+-}
+-.logo-area h2 {
+-  font-size: 16px;
+-  font-weight: 800;
+-  margin: 0;
+-  color: #212529;
+-}
+-.doc-title {
+-  text-align: right;
+-}
+-.doc-title span {
+-  font-size: 10px;
+-  color: #868e96;
+-  font-weight: 700;
+-  display: block;
+-}
+-.doc-title strong {
+-  font-size: 14px;
+-  color: #dc3545;
+-}
+-.receipt-body {
+-  padding: 16px 0;
+-}
+-.receipt-row {
+-  display: flex;
+-  justify-content: space-between;
+-  font-size: 13px;
+-  margin-bottom: 8px;
+-}
+-.receipt-row .label {
+-  color: #6c757d;
+-}
+-.receipt-row .value {
+-  color: #212529;
+-  text-align: right;
+-}
+-.font-bold {
+-  font-weight: 700;
+-}
+-.receipt-divider {
+-  height: 1px;
+-  background: #dee2e6;
+-  margin: 12px 0;
+-}
+-.amount-row {
+-  align-items: center;
+-}
+-.amount-row .amount {
+-  font-size: 18px;
+-  font-weight: 800;
+-  color: #28a745;
+-}
+-.receipt-footer {
+-  border-top: 1px solid #dee2e6;
+-  padding-top: 12px;
+-  display: flex;
+-  justify-content: space-between;
+-  align-items: flex-end;
+-}
+-.receipt-footer p {
+-  font-size: 10px;
+-  color: #868e96;
+-  max-width: 70%;
+-  margin: 0;
+-  line-height: 1.3;
+-}
+-.seal {
+-  display: flex;
+-  flex-direction: column;
+-  align-items: center;
+-  color: #28a745;
+-  border: 1px solid #28a745;
+-  padding: 4px 10px;
+-  border-radius: 4px;
+-  transform: rotate(-5deg);
+-  font-size: 9px;
+-  font-weight: 700;
+-  text-transform: uppercase;
+-}
+-.seal ion-icon {
+-  font-size: 16px;
+-}
+-.btn-black-text {
+-  --color: #000000 !important;
+-  color: #000000 !important;
+-  font-weight: 700;
+-}
+-</style>
++</ion-content>
+\ No newline at end of file
+diff --git a/src/app/tab2/tab2.page.ts b/src/app/tab2/tab2.page.ts
+index 5260e2f..b2cb0aa 100644
+--- a/src/app/tab2/tab2.page.ts
++++ b/src/app/tab2/tab2.page.ts
+@@ -1,330 +1,32 @@
+-import { Component, OnInit } from '@angular/core';
+-import { DataService, Resident, PaymentRecord } from '../services/data.service';
+-import { ToastController, AlertController, ModalController } from '@ionic/angular';
++import { Component } from '@angular/core';
++
++interface Resident {
++  id: string;
++  name: string;
++  flat: string;
++  phone: string;
++  status: string;
++}
+ 
+ @Component({
+   selector: 'app-tab2',
+   templateUrl: 'tab2.page.html',
+-  styleUrls: ['tab2.page.scss'],
+-  standalone: false,
+ })
+-export class Tab2Page implements OnInit {
+-  residents: Resident[] = [];
+-  filteredResidents: Resident[] = [];
+-
+-  // Filter criteria
+-  searchTerm: string = '';
+-  statusFilter: 'All' | 'Paid' | 'Pending' | 'Overdue' = 'All';
+-  methodFilter: 'All' | 'Bank Transfer' | 'Cash' = 'All';
+-
+-  // State management
+-  expandedResId: string | null = null;
+-  activeReceipt: PaymentRecord | null = null;
+-  showReceiptModal: boolean = false;
+-
+-  // Recording Payment Forms
+-  payAmount: number = 3000;
+-  payMethod: 'Bank Transfer' | 'Cash' = 'Bank Transfer';
+-
+-  // Editing Forms
+-  editingResId: string | null = null;
+-  editFlatNumber: string = '';
+-  editName: string = '';
+-  editMobile: string = '';
+-  editMethod: 'Bank Transfer' | 'Cash' = 'Bank Transfer';
+-
+-  // Manual SMS Form
+-  smsMessage: string = '';
+-
+-  // Add Resident Form
+-  showAddResidentModal: boolean = false;
+-  newFlatNumber: string = '';
+-  newName: string = '';
+-  newMobile: string = '';
+-  newPaymentMethod: 'Bank Transfer' | 'Cash' = 'Bank Transfer';
+-  newPaymentStatus: 'Paid' | 'Pending' | 'Overdue' = 'Pending';
+-  newDueAmount: number = 3000;
+-
+-  constructor(
+-    private dataService: DataService,
+-    private toastCtrl: ToastController,
+-    private alertCtrl: AlertController
+-  ) {}
+-
+-  ngOnInit() {
+-    this.dataService.getResidents().subscribe(list => {
+-      this.residents = list;
+-      this.applyFilters();
+-    });
+-  }
+-
+-  applyFilters() {
+-    this.filteredResidents = this.residents.filter(r => {
+-      const matchSearch = r.ownerName.toLowerCase().includes(this.searchTerm.toLowerCase()) || 
+-                          r.flatNumber.toLowerCase().includes(this.searchTerm.toLowerCase()) ||
+-                          r.mobileNumber.includes(this.searchTerm);
+-      
+-      const matchStatus = this.statusFilter === 'All' || r.paymentStatus === this.statusFilter;
+-      const matchMethod = this.methodFilter === 'All' || r.paymentMethod === this.methodFilter;
+-
+-      return matchSearch && matchStatus && matchMethod;
+-    });
+-  }
+-
+-  toggleExpandFlat(residentId: string) {
+-    if (this.expandedResId === residentId) {
+-      this.expandedResId = null;
+-      this.editingResId = null;
+-    } else {
+-      this.expandedResId = residentId;
+-      const res = this.residents.find(r => r.id === residentId);
+-      if (res) {
+-        this.payAmount = res.dueAmount || 3000;
+-        this.payMethod = res.paymentMethod;
+-        this.editingResId = null; // Clear edit mode when switching flats
+-      }
+-    }
+-  }
+-
+-  // Payment Recording
+-  async submitPayment(resident: Resident) {
+-    if (this.payAmount <= 0) {
+-      const alert = await this.alertCtrl.create({
+-        header: 'Invalid Amount',
+-        message: 'Please enter a payment amount greater than 0.',
+-        buttons: ['OK']
+-      });
+-      await alert.present();
+-      return;
+-    }
+-
+-    await this.dataService.recordPayment(resident.flatNumber, this.payAmount, this.payMethod);
+-    
+-    // Auto-view the latest receipt recorded
+-    const updatedRes = this.dataService.residentsValue.find(r => r.flatNumber === resident.flatNumber);
+-    if (updatedRes && updatedRes.paymentHistory && updatedRes.paymentHistory.length > 0) {
+-      this.openReceipt(updatedRes.paymentHistory[0]);
+-    }
+-
+-    const toast = await this.toastCtrl.create({
+-      message: `Payment of Rs. ${this.payAmount} successfully recorded for Flat ${resident.flatNumber}! Confirmation SMS sent.`,
+-      duration: 3000,
+-      color: 'success'
+-    });
+-    await toast.present();
+-
+-    // Close expansion or refresh due fields
+-    this.expandedResId = null;
+-  }
+-
+-  // Receipt Visualizer
+-  openReceipt(record: PaymentRecord) {
+-    this.activeReceipt = record;
+-    this.showReceiptModal = true;
+-  }
+-
+-  closeReceipt() {
+-    this.showReceiptModal = false;
+-    this.activeReceipt = null;
+-  }
+-
+-  // Edit resident details
+-  startEdit(resident: Resident) {
+-    this.editingResId = resident.id;
+-    this.editFlatNumber = resident.flatNumber;
+-    this.editName = resident.ownerName;
+-    this.editMobile = resident.mobileNumber;
+-    this.editMethod = resident.paymentMethod;
+-  }
+-
+-  cancelEdit() {
+-    this.editingResId = null;
+-  }
+-
+-  async saveResidentEdit(resident: Resident) {
+-    if (!this.editName.trim() || !this.editMobile.trim()) {
+-      const alert = await this.alertCtrl.create({
+-        header: 'Missing Fields',
+-        message: 'Owner name and mobile number cannot be empty.',
+-        buttons: ['OK']
+-      });
+-      await alert.present();
+-      return;
+-    }
++export class Tab2Page {
+ 
+-    const updated: Resident = {
+-      ...resident,
+-      flatNumber: this.editFlatNumber,
+-      ownerName: this.editName,
+-      mobileNumber: this.editMobile,
+-      paymentMethod: this.editMethod
+-    };
+-
+-    await this.dataService.updateResident(updated);
+-    this.editingResId = null;
+-
+-    const toast = await this.toastCtrl.create({
+-      message: `Flat ${resident.flatNumber} details successfully updated!`,
+-      duration: 2000,
+-      color: 'primary'
+-    });
+-    await toast.present();
+-  }
+-
+-  // Add Resident Operations
+-  openAddResident() {
+-    this.showAddResidentModal = true;
+-    this.newFlatNumber = '';
+-    this.newName = '';
+-    this.newMobile = '';
+-    this.newPaymentMethod = 'Bank Transfer';
+-    this.newPaymentStatus = 'Pending';
+-    this.newDueAmount = 3000;
+-  }
+-
+-  closeAddResident() {
+-    this.showAddResidentModal = false;
+-  }
+-
+-  async saveNewResident() {
+-    if (!this.newFlatNumber.trim() || !this.newName.trim() || !this.newMobile.trim()) {
+-      const alert = await this.alertCtrl.create({
+-        header: 'Missing Fields',
+-        message: 'Flat number, owner name and mobile number are required.',
+-        buttons: ['OK']
+-      });
+-      await alert.present();
+-      return;
+-    }
+-
+-    try {
+-      await this.dataService.addResident({
+-        flatNumber: this.newFlatNumber,
+-        ownerName: this.newName,
+-        mobileNumber: this.newMobile,
+-        paymentMethod: this.newPaymentMethod,
+-        paymentStatus: this.newPaymentStatus,
+-        dueAmount: this.newDueAmount
+-      });
+-
+-      this.closeAddResident();
+-
+-      const toast = await this.toastCtrl.create({
+-        message: `New resident for Flat ${this.newFlatNumber} added successfully!`,
+-        duration: 2000,
+-        color: 'success'
+-      });
+-      await toast.present();
+-    } catch (error: any) {
+-      const alert = await this.alertCtrl.create({
+-        header: 'Error',
+-        message: error.message || 'Could not add resident. Ensure flat number is unique.',
+-        buttons: ['OK']
+-      });
+-      await alert.present();
+-    }
+-  }
+-
+-  async deleteResident(resident: Resident) {
+-    const alert = await this.alertCtrl.create({
+-      header: 'Delete Resident',
+-      message: `Are you sure you want to permanently delete Flat ${resident.flatNumber} (${resident.ownerName}) and all their payment history?`,
+-      buttons: [
+-        {
+-          text: 'Cancel',
+-          role: 'cancel'
+-        },
+-        {
+-          text: 'Delete',
+-          cssClass: 'danger-button',
+-          handler: async () => {
+-            try {
+-              await this.dataService.deleteResident(resident.id);
+-              const toast = await this.toastCtrl.create({
+-                message: `Resident for Flat ${resident.flatNumber} deleted.`,
+-                duration: 2000,
+-                color: 'danger'
+-              });
+-              await toast.present();
+-            } catch (error: any) {
+-              const errorAlert = await this.alertCtrl.create({
+-                header: 'Error',
+-                message: error.message || 'Could not delete resident.',
+-                buttons: ['OK']
+-              });
+-              await errorAlert.present();
+-            }
+-          }
+-        }
+-      ]
+-    });
+-
+-    await alert.present();
+-  }
+-
+-  // Send Manual Notification
+-  async sendManualSMS(resident: Resident) {
+-    if (!this.smsMessage.trim()) {
+-      return;
+-    }
+-
+-    await this.dataService.addNotification(
+-      resident.flatNumber,
+-      resident.ownerName,
+-      'Announcement',
+-      this.smsMessage
+-    );
+-
+-    const toast = await this.toastCtrl.create({
+-      message: `Custom SMS notification dispatched to ${resident.ownerName} (${resident.flatNumber})!`,
+-      duration: 2500,
+-      color: 'secondary'
+-    });
+-    await toast.present();
+-
+-    this.smsMessage = '';
+-  }
++  residents: Resident[] = [];
+ 
+-  // Individual triggers for reminders
+-  async triggerReminder(resident: Resident, type: 'Due Reminder' | 'Overdue Reminder') {
+-    await this.dataService.sendReminder(resident.flatNumber, type);
+-    const toast = await this.toastCtrl.create({
+-      message: `${type === 'Due Reminder' ? 'Due reminder' : 'Overdue warning'} SMS sent to ${resident.ownerName}!`,
+-      duration: 2500,
+-      color: type === 'Due Reminder' ? 'warning' : 'danger'
++  addResident() {
++    this.residents.push({
++      id: Date.now().toString(),
++      name: 'New Owner',
++      flat: 'A1',
++      phone: '9999999999',
++      status: 'Pending'
+     });
+-    await toast.present();
+-  }
+-
+-  getStatusBadgeColor(status: Resident['paymentStatus']): string {
+-    switch(status) {
+-      case 'Paid': return 'success';
+-      case 'Pending': return 'warning';
+-      case 'Overdue': return 'danger';
+-      default: return 'medium';
+-    }
+-  }
+-
+-  trackByResident(index: number, resident: Resident) {
+-    return resident.id;
+-  }
+-
+-  getFlatOwnerInitials(name: string): string {
+-    if (!name) return 'FL';
+-    const parts = name.split(' ');
+-    if (parts.length > 1) {
+-      return (parts[0][0] + parts[1][0]).toUpperCase();
+-    }
+-    return name.slice(0, 2).toUpperCase();
+-  }
+-
+-  getOwnerNameByReceipt(receiptNumber: string): string {
+-    const res = this.residents.find(r => (r.paymentHistory || []).some(h => h.receiptNumber === receiptNumber));
+-    return res ? res.ownerName : 'Unknown';
+   }
+ 
+-  getFlatNumberByReceipt(receiptNumber: string): string {
+-    const res = this.residents.find(r => (r.paymentHistory || []).some(h => h.receiptNumber === receiptNumber));
+-    return res ? res.flatNumber : 'N/A';
++  deleteResident(id: string) {
++    this.residents = this.residents.filter(r => r.id !== id);
+   }
+-}
++}
+\ No newline at end of file
+diff --git a/src/app/tab3/tab3.page.html b/src/app/tab3/tab3.page.html
+index 77a1a71..ae4d023 100644
+--- a/src/app/tab3/tab3.page.html
++++ b/src/app/tab3/tab3.page.html
+@@ -3,6 +3,13 @@
+     <ion-title>
+       Expenses & Outflows
+     </ion-title>
++    <ion-buttons slot="end">
++      <ion-item lines="none" class="toolbar-month-select">
++        <ion-select [(ngModel)]="currentMonth" (ionChange)="onMonthChange()" interface="popover">
++          <ion-select-option *ngFor="let m of monthsList" [value]="m">{{ m }}</ion-select-option>
++        </ion-select>
++      </ion-item>
++    </ion-buttons>
+   </ion-toolbar>
+ </ion-header>
+ 
+@@ -45,7 +52,7 @@
+               <p>{{ exp.description }}</p>
+             </ion-label>
+             <div slot="end" class="ion-text-right">
+-              <ion-note color="dark" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
++              <ion-note style="color: #ffffff; --color: #ffffff;" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
+               <br>
+               <ion-button size="small" fill="clear" color="primary" (click)="editExpense(exp)">
+                 <ion-icon name="create-outline" slot="icon-only"></ion-icon>
+diff --git a/src/app/tab3/tab3.page.ts b/src/app/tab3/tab3.page.ts
+index 187a457..a55bbfc 100644
+--- a/src/app/tab3/tab3.page.ts
++++ b/src/app/tab3/tab3.page.ts
+@@ -1,331 +1,19 @@
+-import { Component, OnInit } from '@angular/core';
+-import { DataService, Expense } from '../services/data.service';
+-import { ToastController, AlertController } from '@ionic/angular';
++import { Component } from '@angular/core';
+ 
+ @Component({
+   selector: 'app-tab3',
+   templateUrl: 'tab3.page.html',
+-  styleUrls: ['tab3.page.scss'],
+-  standalone: false,
+ })
+-export class Tab3Page implements OnInit {
+-  expenses: Expense[] = [];
++export class Tab3Page {
+ 
+-  // Filtered expense lists
+-  fixedExpenses: Expense[] = [];
+-  ebExpenses: Expense[] = [];
+-  liftExpenses: Expense[] = [];
+-  variableExpenses: Expense[] = [];
++  expenses = [
++    { category: 'Security', amount: 30000 },
++    { category: 'Cleaning', amount: 1500 },
++    { category: 'Diesel', amount: 2000 },
++    { category: 'Water', amount: 1100 }
++  ];
+ 
+-  // EB status and tracker info
+-  // EB status and tracker info (Initial defaults, will be updated by history)
+-  nextEBDueDate: string = '10 Jul 2026';
+-  nextEBAmount: number = 30000;
+-  ebPeriodCovered: string = 'May-June 2026';
+-  
+-  // Lift status and tracker info
+-  nextLiftDueDate: string = '15 Aug 2026';
+-  liftPeriodCovered: string = 'Year 2026-27';
+-  liftAMCDescription: string = 'Annual maintenance service contract for 2 passenger lifts.';
+-
+-  // Variable Expense Form
+-  newCategory: string = '';
+-  newAmount: number | null = null;
+-  newDescription: string = '';
+-  newDate: string = new Date().toISOString().split('T')[0];
+-
+-  // Edit Expense Form
+-  showEditExpenseModal: boolean = false;
+-  editingExpenseId: string | null = null;
+-  editCategory: string = '';
+-  editAmount: number | null = null;
+-  editDescription: string = '';
+-  editDate: string = '';
+-  editType: Expense['type'] = 'Variable';
+-
+-  // Manual Lift Log Form
+-  showAddLiftLogModal: boolean = false;
+-  addLiftCategory: string = 'Lift Repair';
+-  addLiftAmount: number | null = null;
+-  addLiftDate: string = new Date().toISOString().split('T')[0];
+-  addLiftDescription: string = '';
+-
+-  constructor(
+-    private dataService: DataService,
+-    private toastCtrl: ToastController,
+-    private alertCtrl: AlertController
+-  ) {}
+-
+-  ngOnInit() {
+-    this.dataService.getExpenses().subscribe(list => {
+-      this.expenses = list;
+-      this.categorizeExpenses();
+-    });
+-  }
+-
+-  categorizeExpenses() {
+-    this.fixedExpenses = this.expenses.filter(e => e.type === 'Fixed');
+-    this.ebExpenses = this.expenses.filter(e => e.type === 'EB');
+-    this.liftExpenses = this.expenses.filter(e => e.type === 'Lift');
+-    this.variableExpenses = this.expenses.filter(e => e.type === 'Variable');
+-    this.updateTrackerStates();
+-  }
+-
+-  updateTrackerStates() {
+-    // EB Tracker Calculation (Every 2 months)
+-    if (this.ebExpenses.length > 0) {
+-      const latestEB = this.ebExpenses[0]; // Assuming sorted by date descending from service
+-      const latestDate = new Date(latestEB.date);
+-      
+-      // Calculate next due (2 months later)
+-      const nextDate = new Date(latestDate);
+-      nextDate.setMonth(nextDate.getMonth() + 2);
+-      this.nextEBDueDate = nextDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+-      
+-      // Determine next period label
+-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+-      const m1 = months[nextDate.getMonth()];
+-      nextDate.setMonth(nextDate.getMonth() + 1);
+-      const m2 = months[nextDate.getMonth()];
+-      this.ebPeriodCovered = `${m1}-${m2} ${nextDate.getFullYear()}`;
+-    }
+-
+-    // Lift Tracker Calculation (Every 1 year)
+-    const liftAMCs = this.liftExpenses.filter(e => e.category.includes('AMC'));
+-    if (liftAMCs.length > 0) {
+-      const latestAMC = liftAMCs[0];
+-      const latestDate = new Date(latestAMC.date);
+-      
+-      const nextDate = new Date(latestDate);
+-      nextDate.setFullYear(nextDate.getFullYear() + 1);
+-      this.nextLiftDueDate = nextDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+-      
+-      const yearStart = nextDate.getFullYear();
+-      this.liftPeriodCovered = `Year ${yearStart}-${(yearStart + 1).toString().slice(-2)}`;
+-    }
+-  }
+-
+-  getTotalFixedCosts(): number {
+-    return this.fixedExpenses.reduce((sum, exp) => sum + exp.amount, 0);
+-  }
+-
+-  async recordEBPayment() {
+-    const alert = await this.alertCtrl.create({
+-      header: 'Confirm EB Payment',
+-      message: `Are you sure you want to record the Electricity Bill payment of Rs. 30,000 for period ${this.ebPeriodCovered}?`,
+-      buttons: [
+-        {
+-          text: 'Cancel',
+-          role: 'cancel'
+-        },
+-        {
+-          text: 'Confirm',
+-          handler: async () => {
+-            // Log EB payment in database
+-            await this.dataService.addExpense(
+-              `Electricity Bill (${this.ebPeriodCovered})`,
+-              30000,
+-              'EB',
+-              `Common area electricity charges for ${this.ebPeriodCovered} billing period.`,
+-              new Date().toISOString().split('T')[0]
+-            );
+-
+-            const toast = await this.toastCtrl.create({
+-              message: 'Electricity Bill payment of Rs. 30,000 recorded successfully!',
+-              duration: 3000,
+-              color: 'success'
+-            });
+-            await toast.present();
+-          }
+-        }
+-      ]
+-    });
+-
+-    await alert.present();
+-  }
+-
+-  async recordLiftPayment() {
+-    const alert = await this.alertCtrl.create({
+-      header: 'Confirm Lift AMC Payment',
+-      message: `Are you sure you want to record the Annual Maintenance Contract (AMC) payment of Rs. 90,000 for ${this.liftPeriodCovered}?`,
+-      buttons: [
+-        {
+-          text: 'Cancel',
+-          role: 'cancel'
+-        },
+-        {
+-          text: 'Confirm',
+-          handler: async () => {
+-            // Log Lift AMC payment in database
+-            await this.dataService.addExpense(
+-              `Lift AMC (${this.liftPeriodCovered})`,
+-              90000,
+-              'Lift',
+-              this.liftAMCDescription,
+-              new Date().toISOString().split('T')[0]
+-            );
+-
+-            const toast = await this.toastCtrl.create({
+-              message: 'Lift AMC payment of Rs. 90,000 recorded successfully!',
+-              duration: 3000,
+-              color: 'success'
+-            });
+-            await toast.present();
+-          }
+-        }
+-      ]
+-    });
+-
+-    await alert.present();
+-  }
+-
+-  async addVariableExpense() {
+-    if (!this.newCategory.trim() || !this.newAmount || this.newAmount <= 0) {
+-      const alert = await this.alertCtrl.create({
+-        header: 'Invalid Input',
+-        message: 'Please provide a valid category and amount greater than 0.',
+-        buttons: ['OK']
+-      });
+-      await alert.present();
+-      return;
+-    }
+-
+-    await this.dataService.addExpense(
+-      this.newCategory,
+-      this.newAmount,
+-      'Variable',
+-      this.newDescription,
+-      this.newDate
+-    );
+-
+-    // Reset Form
+-    this.newCategory = '';
+-    this.newAmount = null;
+-    this.newDescription = '';
+-    this.newDate = new Date().toISOString().split('T')[0];
+-
+-    const toast = await this.toastCtrl.create({
+-      message: 'New expense logged successfully!',
+-      duration: 2500,
+-      color: 'primary'
+-    });
+-    await toast.present();
+-  }
+-
+-  async deleteExpense(id: string, category: string) {
+-    const alert = await this.alertCtrl.create({
+-      header: 'Delete Expense',
+-      message: `Are you sure you want to delete the expense entry: "${category}"?`,
+-      buttons: [
+-        {
+-          text: 'Cancel',
+-          role: 'cancel'
+-        },
+-        {
+-          text: 'Delete',
+-          cssClass: 'danger-button',
+-          handler: async () => {
+-            await this.dataService.deleteExpense(id);
+-            const toast = await this.toastCtrl.create({
+-              message: 'Expense entry deleted.',
+-              duration: 2000,
+-              color: 'danger'
+-            });
+-            await toast.present();
+-          }
+-        }
+-      ]
+-    });
+-
+-    await alert.present();
+-  }
+-
+-  async editExpense(expense: Expense) {
+-    this.editingExpenseId = expense.id;
+-    this.editCategory = expense.category;
+-    this.editAmount = expense.amount;
+-    this.editDescription = expense.description;
+-    this.editDate = expense.date;
+-    this.editType = expense.type;
+-    this.showEditExpenseModal = true;
+-  }
+-
+-  async closeEditExpense() {
+-    this.showEditExpenseModal = false;
+-    this.editingExpenseId = null;
+-  }
+-
+-  async saveExpenseEdit() {
+-    if (!this.editCategory.trim() || !this.editAmount || this.editAmount <= 0) {
+-      const alert = await this.alertCtrl.create({
+-        header: 'Invalid Input',
+-        message: 'Please provide a valid category and amount.',
+-        buttons: ['OK']
+-      });
+-      await alert.present();
+-      return;
+-    }
+-
+-    if (this.editingExpenseId) {
+-      await this.dataService.updateExpense({
+-        id: this.editingExpenseId,
+-        category: this.editCategory,
+-        amount: this.editAmount,
+-        description: this.editDescription,
+-        date: this.editDate,
+-        type: this.editType
+-      });
+-
+-      this.closeEditExpense();
+-
+-      const toast = await this.toastCtrl.create({
+-        message: 'Expense updated successfully!',
+-        duration: 2000,
+-        color: 'primary'
+-      });
+-      await toast.present();
+-    }
+-  }
+-
+-  // --- Manual Lift Log Methods ---
+-  openAddLiftLog() {
+-    this.showAddLiftLogModal = true;
+-    this.addLiftCategory = 'Lift Maintenance';
+-    this.addLiftAmount = null;
+-    this.addLiftDescription = '';
+-    this.addLiftDate = new Date().toISOString().split('T')[0];
+-  }
+-
+-  closeAddLiftLog() {
+-    this.showAddLiftLogModal = false;
+-  }
+-
+-  async saveAddLiftLog() {
+-    if (!this.addLiftCategory.trim() || !this.addLiftAmount || this.addLiftAmount <= 0) {
+-      const alert = await this.alertCtrl.create({
+-        header: 'Invalid Input',
+-        message: 'Please provide a valid category and amount.',
+-        buttons: ['OK']
+-      });
+-      await alert.present();
+-      return;
+-    }
+-
+-    await this.dataService.addExpense(
+-      this.addLiftCategory,
+-      this.addLiftAmount,
+-      'Lift',
+-      this.addLiftDescription,
+-      this.addLiftDate
+-    );
+-
+-    this.closeAddLiftLog();
+-
+-    const toast = await this.toastCtrl.create({
+-      message: 'Lift service log added successfully!',
+-      duration: 2000,
+-      color: 'success'
+-    });
+-    await toast.present();
++  get total() {
++    return this.expenses.reduce((sum, e) => sum + e.amount, 0);
+   }
+-}
++}
+\ No newline at end of file
+diff --git a/src/app/tab4/tab4.page.ts b/src/app/tab4/tab4.page.ts
+index 90d0e00..4a6dd6a 100644
+--- a/src/app/tab4/tab4.page.ts
++++ b/src/app/tab4/tab4.page.ts
+@@ -8,8 +8,8 @@ import { DataService, SMSNotification, Resident } from '../services/data.service
+   standalone: false,
+ })
+ export class Tab4Page implements OnInit {
+-  selectedMonth: string = 'June 2026';
+-  monthsList: string[] = ['June 2026', 'May 2026', 'April 2026', 'March 2026', 'February 2026', 'January 2026'];
++  selectedMonth: string = '';
++  monthsList: string[] = [];
+   
+   // Broadcast Form
+   broadcastType: 'Announcement' | 'Emergency' = 'Announcement';
+@@ -34,6 +34,12 @@ export class Tab4Page implements OnInit {
+   constructor(private dataService: DataService) {}
+ 
+   ngOnInit() {
++    this.monthsList = this.dataService.getMonthsList();
++    this.dataService.getCurrentMonth().subscribe(m => {
++      this.selectedMonth = m;
++      this.generateReports();
++    });
++
+     this.dataService.getNotifications().subscribe(logs => {
+       this.notifications = logs;
+     });
+@@ -53,7 +59,7 @@ export class Tab4Page implements OnInit {
+   }
+ 
+   onMonthChange() {
+-    this.generateReports();
++    this.dataService.setCurrentMonth(this.selectedMonth);
+   }
+ 
+   selectTemplate(type: 'announcement' | 'emergency' | 'due' | 'overdue') {
+diff --git a/src/app/tabs/tabs.page.html b/src/app/tabs/tabs.page.html
+index ef20b0a..6928593 100644
+--- a/src/app/tabs/tabs.page.html
++++ b/src/app/tabs/tabs.page.html
+@@ -1,26 +1,22 @@
+ <ion-tabs>
+ 
+   <ion-tab-bar slot="bottom">
+-    <ion-tab-button tab="tab1" href="/tabs/tab1">
+-      <ion-icon aria-hidden="true" name="grid-outline"></ion-icon>
++
++    <ion-tab-button tab="tab1">
++      <ion-icon name="home"></ion-icon>
+       <ion-label>Dashboard</ion-label>
+     </ion-tab-button>
+ 
+-    <ion-tab-button tab="tab2" href="/tabs/tab2">
+-      <ion-icon aria-hidden="true" name="people-outline"></ion-icon>
++    <ion-tab-button tab="tab2">
++      <ion-icon name="people"></ion-icon>
+       <ion-label>Residents</ion-label>
+     </ion-tab-button>
+ 
+-    <ion-tab-button tab="tab3" href="/tabs/tab3">
+-      <ion-icon aria-hidden="true" name="wallet-outline"></ion-icon>
++    <ion-tab-button tab="tab3">
++      <ion-icon name="cash"></ion-icon>
+       <ion-label>Expenses</ion-label>
+     </ion-tab-button>
+ 
+-    <ion-tab-button tab="tab4" href="/tabs/tab4">
+-      <ion-icon aria-hidden="true" name="document-text-outline"></ion-icon>
+-      <ion-label>Reports & SMS</ion-label>
+-    </ion-tab-button>
+   </ion-tab-bar>
+ 
+-</ion-tabs>
+-
++</ion-tabs>
+\ No newline at end of file
+diff --git a/src/global.scss b/src/global.scss
+index 8e237bb..b095a08 100644
+--- a/src/global.scss
++++ b/src/global.scss
+@@ -138,4 +138,33 @@ ion-select-option {
+   color: #000000 !important;
+ }
+ 
++/* Toolbar Month Selector custom class */
++.toolbar-month-select {
++  --background: rgba(255, 255, 255, 0.12);
++  --border-radius: 8px;
++  border-radius: 8px;
++  font-size: 14px;
++  font-weight: 700;
++  max-width: 160px;
++  border: 1px solid rgba(255, 255, 255, 0.2);
++  --color: #ffffff !important;
++  color: #ffffff !important;
++  margin-right: 8px;
++}
++.toolbar-month-select ion-select {
++  --placeholder-color: #ffffff;
++  --color: #ffffff !important;
++  color: #ffffff !important;
++  padding-left: 8px;
++  padding-right: 8px;
++  --padding-start: 8px;
++  --padding-end: 8px;
++  height: 36px;
++}
++.toolbar-month-select ion-select::part(icon) {
++  color: #ffffff !important;
++  opacity: 0.9;
++}
++
++
+ 

@@ -3,6 +3,13 @@
     <ion-title>
       Igloo Sandstone Admin
     </ion-title>
+    <ion-buttons slot="end">
+      <ion-item lines="none" class="toolbar-month-select">
+        <ion-select [(ngModel)]="currentMonth" (ionChange)="onMonthChange()" interface="popover">
+          <ion-select-option *ngFor="let m of monthsList" [value]="m">{{ m }}</ion-select-option>
+        </ion-select>
+      </ion-item>
+    </ion-buttons>
   </ion-toolbar>
 </ion-header>
 

@@ -9,22 +9,13 @@ import { ToastController } from '@ionic/angular';
   standalone: false,
 })
 export class Tab1Page implements OnInit {
-  currentMonth: string = 'June 2026';
+  currentMonth: string = '';
   summary: any = null;
-
-  // Chart properties
   paidPercent: number = 0;
   strokeDashArray: string = '0, 100';
 
-  // Inflow vs Outflow Historical Data (for SVG rendering)
-  historicalData = [
-    { label: 'Jan', inflow: 84000, outflow: 34600 },
-    { label: 'Feb', inflow: 84000, outflow: 34600 },
-    { label: 'Mar', inflow: 84000, outflow: 109600 }, // EB + Lift 1 AMC
-    { label: 'Apr', inflow: 84000, outflow: 79600 },  // Lift 2 AMC
-    { label: 'May', inflow: 84000, outflow: 64600 },  // EB
-    { label: 'Jun', inflow: 60000, outflow: 34600 }   // Current June partial
-  ];
+  historicalData: any[] = [];
+  monthsList: string[] = [];
 
   constructor(
     private dataService: DataService,
@@ -32,88 +23,76 @@ export class Tab1Page implements OnInit {
   ) {}
 
   ngOnInit() {
+    this.monthsList = this.dataService.getMonthsList();
     this.dataService.getCurrentMonth().subscribe(m => {
       this.currentMonth = m;
+      this.updateSummary();
     });
-
-    this.dataService.getResidents().subscribe(() => {
-      this.refreshData();
-    });
-
-    this.dataService.getExpenses().subscribe(() => {
-      this.refreshData();
-    });
-  }
-
-  refreshData() {
-    this.summary = this.dataService.getMonthlySummary(this.currentMonth);
     
-    // Recalculate collection percentage
-    if (this.summary) {
-      const totalCount = this.summary.paidCount + this.summary.pendingCount + this.summary.overdueCount;
-      if (totalCount > 0) {
-        this.paidPercent = (this.summary.paidCount / totalCount) * 100;
-        
-        // Circular progress values
-        // Circumference of radius 15.915 is exactly 100
-        const strokeLength = this.paidPercent;
-        const emptyLength = 100 - strokeLength;
-        this.strokeDashArray = `${strokeLength}, ${emptyLength}`;
-      }
-    }
-
-    // Update June inflow based on actual collections
-    if (this.summary) {
-      const juneData = this.historicalData.find(d => d.label === 'Jun');
-      if (juneData) {
-        juneData.inflow = this.summary.totalCollected;
-        juneData.outflow = this.summary.totalExpenses;
-      }
-    }
+    // Refresh calculations when residents or expenses change
+    this.dataService.getResidents().subscribe(() => this.updateSummary());
+    this.dataService.getExpenses().subscribe(() => this.updateSummary());
   }
 
+  onMonthChange() {
+    this.dataService.setCurrentMonth(this.currentMonth);
+  }
+
+  updateSummary() {
+    this.summary = this.dataService.getMonthlySummary(this.currentMonth);
+    if (!this.summary) return;
+
+    // Calculate Percent for Gauge
+    const target = 28 * 3000; // 84,000
+    this.paidPercent = (this.summary.totalCollected / target) * 100;
+    
+    // SVG Dash Array Calculation (Circumference is ~100 for 15.9r)
+    this.strokeDashArray = `${this.paidPercent}, 100`;
+
+    // Calculate historical inflows and outflows dynamically
+    this.historicalData = this.dataService.getHistoricalChartData(this.currentMonth);
+  }
+
+  // Chart Helpers
+  getMaxValue() {
+    const values = this.historicalData.map(d => Math.max(d.inflow, d.outflow));
+    return Math.max(...values, 100000); // Scale up to at least 100K
+  }
+
+  getBarHeight(value: number, max: number) {
+    return (value / max) * 120; // Max height in SVG units
+  }
+
+  getBarY(value: number, max: number) {
+    return 135 - this.getBarHeight(value, max); // Y starts from bottom (135)
+  }
+
+  // Bulk SMS Operations
   async sendBulkDueReminders() {
+    if (!this.summary || this.summary.pendingCount === 0) return;
+    
     await this.dataService.sendBulkReminders('Due Reminder');
+    
     const toast = await this.toastCtrl.create({
-      message: `Due reminder SMS notifications sent to ${this.summary.pendingCount} pending residents!`,
+      message: `Friendly Due Reminders sent to ${this.summary.pendingCount} residents!`,
       duration: 3000,
       color: 'warning',
-      position: 'bottom'
+      position: 'top'
     });
     await toast.present();
-    this.refreshData();
   }
 
   async sendBulkOverdueReminders() {
+    if (!this.summary || this.summary.overdueCount === 0) return;
+
     await this.dataService.sendBulkReminders('Overdue Reminder');
+
     const toast = await this.toastCtrl.create({
-      message: `Overdue warning SMS notifications sent to ${this.summary.overdueCount} overdue residents!`,
+      message: `Overdue Payment Warnings sent to ${this.summary.overdueCount} residents!`,
       duration: 3000,
       color: 'danger',
-      position: 'bottom'
+      position: 'top'
     });
     await toast.present();
-    this.refreshData();
-  }
-
-  // Helper methods to calculate SVG chart coordinates
-  getMaxValue(): number {
-    let maxVal = 0;
-    this.historicalData.forEach(d => {
-      if (d.inflow > maxVal) maxVal = d.inflow;
-      if (d.outflow > maxVal) maxVal = d.outflow;
-    });
-    return maxVal || 120000;
-  }
-
-  getBarHeight(value: number, maxVal: number): number {
-    const chartHeight = 120; // Max height in SVG
-    return (value / maxVal) * chartHeight;
-  }
-
-  getBarY(value: number, maxVal: number): number {
-    const chartHeight = 120;
-    const padding = 15;
-    return padding + (chartHeight - this.getBarHeight(value, maxVal));
   }
 }

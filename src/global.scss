@@ -138,4 +138,33 @@ ion-select-option {
   color: #000000 !important;
 }
 
+/* Toolbar Month Selector custom class */
+.toolbar-month-select {
+  --background: rgba(255, 255, 255, 0.12);
+  --border-radius: 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  max-width: 160px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  --color: #ffffff !important;
+  color: #ffffff !important;
+  margin-right: 8px;
+}
+.toolbar-month-select ion-select {
+  --placeholder-color: #ffffff;
+  --color: #ffffff !important;
+  color: #ffffff !important;
+  padding-left: 8px;
+  padding-right: 8px;
+  --padding-start: 8px;
+  --padding-end: 8px;
+  height: 36px;
+}
+.toolbar-month-select ion-select::part(icon) {
+  color: #ffffff !important;
+  opacity: 0.9;
+}
+
+
 

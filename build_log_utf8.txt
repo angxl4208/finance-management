@@ -1,0 +1,115 @@
+
+> igloo-apartment@0.0.1 build
+> ng build
+
+node.exe : Node.js 
+version v25.8.2 
+detected.
+At line:1 char:1
++ & "C:\Program 
+Files\nodejs/node.exe" 
+"C:\Program 
+Files\nodejs/node_mo 
+...
++ ~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~
+~~
+    + CategoryInfo     
+         : NotSpecifi  
+  ed: (Node.js versi   
+ on v25.8.2 detecte    
+d.:String) [], Rem    
+oteException
+    + FullyQualifiedEr 
+   rorId : NativeComm  
+  andError
+ 
+Odd numbered Node.js 
+versions will not 
+enter LTS status and 
+should not be used for 
+production. For more 
+information, please 
+see https://nodejs.org/
+en/about/previous-relea
+ses/.
+- Generating browser 
+application bundles 
+(phase: setup)...
+Γ£ö Browser 
+application bundle 
+generation complete.
+Γ£ö Browser 
+application bundle 
+generation complete.
+[1m[33m
+Warning: C:\Users\angel
+\OneDrive\Desktop\Finan
+ce Management\igloo-apa
+rtment\src\app\tab1\tab
+1.page.html-angular-inl
+ine--1.css exceeded 
+maximum budget. Budget 
+2.00 kB was not met by 
+1.47 kB with a total 
+of 3.46 kB.
+
+Warning: C:\Users\angel
+\OneDrive\Desktop\Finan
+ce Management\igloo-apa
+rtment\src\app\tab2\tab
+2.page.html-angular-inl
+ine--2.css exceeded 
+maximum budget. Budget 
+2.00 kB was not met by 
+3.04 kB with a total 
+of 5.04 kB.
+
+Warning: C:\Users\angel
+\OneDrive\Desktop\Finan
+ce Management\igloo-apa
+rtment\src\app\tab3\tab
+3.page.html-angular-inl
+ine--3.css exceeded 
+maximum budget. Budget 
+2.00 kB was not met by 
+598 bytes with a total 
+of 2.60 kB.
+
+Warning: C:\Users\angel
+\OneDrive\Desktop\Finan
+ce Management\igloo-apa
+rtment\src\app\tab4\tab
+4.page.html-angular-inl
+ine--4.css exceeded 
+maximum budget. Budget 
+2.00 kB was not met by 
+2.38 kB with a total 
+of 4.38 kB.
+
+[39m[22m
+[1m[31m
+Error: C:\Users\angel\O
+neDrive\Desktop\Finance
+ Management\igloo-apart
+ment\src\app\tab2\tab2.
+page.html-angular-inlin
+e--2.css exceeded 
+maximum budget. Budget 
+4.00 kB was not met by 
+1.04 kB with a total 
+of 5.04 kB.
+
+Error: C:\Users\angel\O
+neDrive\Desktop\Finance
+ Management\igloo-apart
+ment\src\app\tab4\tab4.
+page.html-angular-inlin
+e--4.css exceeded 
+maximum budget. Budget 
+4.00 kB was not met by 
+375 bytes with a total 
+of 4.38 kB.
+
+[39m[22m

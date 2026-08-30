@@ -48,13 +48,15 @@ export class DataService {
   private residents$ = new BehaviorSubject<Resident[]>([]);
   private expenses$ = new BehaviorSubject<Expense[]>([]);
   private notifications$ = new BehaviorSubject<SMSNotification[]>([]);
-  private currentMonth$ = new BehaviorSubject<string>('June 2026');
+  private currentMonth$ = new BehaviorSubject<string>('');
+  private lastFetchedResidentsRaw: any[] = [];
 
   // Constants
   readonly MAINTENANCE_FEE = 3000;
   readonly TOTAL_HOUSES = 28;
 
   constructor(private supabase: SupabaseService) {
+    this.currentMonth$.next(this.getCurrentMonthString());
     this.refreshAllData();
   }
 
@@ -107,23 +109,41 @@ export class DataService {
       return;
     }
 
-    const mapped: Resident[] = data.map((r: any) => ({
-      id: r.id,
-      flatNumber: r.flat_number,
-      ownerName: r.owner_name,
-      mobileNumber: r.mobile_number,
-      paymentMethod: r.payment_method,
-      paymentStatus: r.payment_status,
-      dueAmount: Number(r.due_amount),
-      paymentHistory: r.payment_history.map((h: any) => ({
-        id: h.id,
-        month: h.month,
-        amount: Number(h.amount),
-        paidDate: h.paid_date,
-        paymentMethod: h.payment_method,
-        receiptNumber: h.receipt_number
-      }))
-    }));
+    this.lastFetchedResidentsRaw = data;
+    this.refreshResidentsList();
+  }
+
+  private refreshResidentsList() {
+    if (!this.lastFetchedResidentsRaw) return;
+
+    const mapped: Resident[] = this.lastFetchedResidentsRaw.map((r: any) => {
+      const tempResident: Resident = {
+        id: r.id,
+        flatNumber: r.flat_number,
+        ownerName: r.owner_name,
+        mobileNumber: r.mobile_number,
+        paymentMethod: r.payment_method,
+        paymentStatus: r.payment_status,
+        dueAmount: Number(r.due_amount),
+        paymentHistory: r.payment_history.map((h: any) => ({
+          id: h.id,
+          month: h.month,
+          amount: Number(h.amount),
+          paidDate: h.paid_date,
+          paymentMethod: h.payment_method,
+          receiptNumber: h.receipt_number
+        }))
+      };
+
+      // Calculate dynamic status and due amount for the current selected month
+      const { status, due } = this.calculateResidentStatusForMonth(tempResident, this.currentMonth$.value);
+      tempResident.paymentStatus = status;
+      tempResident.dueAmount = due;
+      return tempResident;
+    });
+
+    // Sort residents alphanumerically by flat number (e.g. A1, A2, A3, A4, B1...)
+    mapped.sort((a, b) => a.flatNumber.localeCompare(b.flatNumber, undefined, { numeric: true, sensitivity: 'base' }));
 
     this.residents$.next(mapped);
   }
@@ -380,12 +400,125 @@ export class DataService {
     }
   }
 
+  // Month Helpers
+  getCurrentMonthString(): string {
+    const now = new Date();
+    return now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); // e.g. "July 2026"
+  }
+
+  parseMonthString(monthStr: string) {
+    const parts = monthStr.split(' ');
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    const monthIndex = monthNames.indexOf(parts[0]);
+    const year = parseInt(parts[1], 10);
+    return { monthIndex, year };
+  }
+
+  isMonthPastDue(monthString: string): boolean {
+    const currentMonthStr = this.getCurrentMonthString();
+    if (monthString === currentMonthStr) {
+      return new Date().getDate() > 10;
+    }
+    const selectedDate = new Date("1 " + monthString);
+    const currentDate = new Date("1 " + currentMonthStr);
+    return selectedDate < currentDate;
+  }
+
+  calculateResidentStatusForMonth(r: Resident, month: string): { status: 'Paid' | 'Pending' | 'Overdue', due: number } {
+    const payments = (r.paymentHistory || []).filter(h => h.month === month);
+    const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+    const due = Math.max(0, this.MAINTENANCE_FEE - totalPaid);
+
+    if (due === 0) {
+      return { status: 'Paid', due: 0 };
+    }
+
+    const isPastDue = this.isMonthPastDue(month);
+    return {
+      status: isPastDue ? 'Overdue' : 'Pending',
+      due: due
+    };
+  }
+
+  setCurrentMonth(month: string) {
+    this.currentMonth$.next(month);
+    this.refreshResidentsList();
+  }
+
+  getMonthsList(): string[] {
+    const currentMonthStr = this.getCurrentMonthString();
+    const { year } = this.parseMonthString(currentMonthStr);
+    const monthsList: string[] = [];
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    for (let i = 11; i >= 0; i--) {
+      monthsList.push(`${monthNames[i]} ${year}`);
+    }
+    return monthsList;
+  }
+
+  getHistoricalChartData(currentMonthStr: string) {
+    const { monthIndex, year } = this.parseMonthString(currentMonthStr);
+    const chartData = [];
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    const monthAbbr = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+
+    for (let i = 5; i >= 0; i--) {
+      let targetMonthIndex = monthIndex - i;
+      let targetYear = year;
+      if (targetMonthIndex < 0) {
+        targetMonthIndex += 12;
+        targetYear -= 1;
+      }
+
+      const targetMonthLong = `${monthNames[targetMonthIndex]} ${targetYear}`;
+      const label = monthAbbr[targetMonthIndex];
+      
+      let inflow = 0;
+      this.residentsValue.forEach(r => {
+        const records = r.paymentHistory || [];
+        const monthlyRecs = records.filter(h => h.month === targetMonthLong);
+        inflow += monthlyRecs.reduce((sum, h) => sum + h.amount, 0);
+      });
+
+      const expenses = this.expensesValue;
+      const monthlyExpenses = expenses.filter(e => {
+        if (e.type === 'Fixed') return true;
+        const expDate = new Date(e.date);
+        return expDate.getMonth() === targetMonthIndex && expDate.getFullYear() === targetYear;
+      });
+      const outflow = monthlyExpenses.reduce((sum, e) => sum + e.amount, 0);
+
+      chartData.push({
+        label,
+        inflow,
+        outflow
+      });
+    }
+
+    return chartData;
+  }
+
   // Financial Summary Computations
-  getMonthlySummary(month: string = 'June 2026') {
+  getMonthlySummary(month: string) {
+    if (!month) {
+      month = this.getCurrentMonthString();
+    }
     const residents = this.residentsValue;
     const expenses = this.expensesValue;
 
-    // Collections
     let totalCollected = 0;
     let totalPending = 0;
     let totalOverdue = 0;
@@ -394,26 +527,29 @@ export class DataService {
     let paidCount = 0;
 
     residents.forEach(r => {
-      if (r.paymentStatus === 'Paid') {
+      const { status, due } = this.calculateResidentStatusForMonth(r, month);
+      
+      if (status === 'Paid') {
         paidCount++;
-        // Find payment record for this month
         const records = r.paymentHistory || [];
-        const record = records.find(h => h.month === month);
-        totalCollected += record ? record.amount : this.MAINTENANCE_FEE;
-      } else if (r.paymentStatus === 'Pending') {
+        const record = records.filter(h => h.month === month);
+        const amountPaid = record.reduce((sum, h) => sum + h.amount, 0);
+        totalCollected += amountPaid > 0 ? amountPaid : this.MAINTENANCE_FEE;
+      } else if (status === 'Pending') {
         pendingCount++;
-        totalPending += r.dueAmount;
-      } else if (r.paymentStatus === 'Overdue') {
+        totalPending += due;
+      } else if (status === 'Overdue') {
         overdueCount++;
-        totalOverdue += r.dueAmount;
+        totalOverdue += due;
       }
     });
 
-    // Expenses for this specific month
+    const { monthIndex, year } = this.parseMonthString(month);
+
     const monthlyExpensesList = expenses.filter(e => {
       if (e.type === 'Fixed') return true; 
       const expDate = new Date(e.date);
-      return expDate.getMonth() === 5 && expDate.getFullYear() === 2026; // June
+      return expDate.getMonth() === monthIndex && expDate.getFullYear() === year;
     });
 
     const totalExpenses = monthlyExpensesList.reduce((sum, e) => sum + e.amount, 0);

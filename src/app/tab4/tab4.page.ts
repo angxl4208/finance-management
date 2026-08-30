@@ -8,8 +8,8 @@ import { DataService, SMSNotification, Resident } from '../services/data.service
   standalone: false,
 })
 export class Tab4Page implements OnInit {
-  selectedMonth: string = 'June 2026';
-  monthsList: string[] = ['June 2026', 'May 2026', 'April 2026', 'March 2026', 'February 2026', 'January 2026'];
+  selectedMonth: string = '';
+  monthsList: string[] = [];
   
   // Broadcast Form
   broadcastType: 'Announcement' | 'Emergency' = 'Announcement';
@@ -34,6 +34,12 @@ export class Tab4Page implements OnInit {
   constructor(private dataService: DataService) {}
 
   ngOnInit() {
+    this.monthsList = this.dataService.getMonthsList();
+    this.dataService.getCurrentMonth().subscribe(m => {
+      this.selectedMonth = m;
+      this.generateReports();
+    });
+
     this.dataService.getNotifications().subscribe(logs => {
       this.notifications = logs;
     });
@@ -53,7 +59,7 @@ export class Tab4Page implements OnInit {
   }
 
   onMonthChange() {
-    this.generateReports();
+    this.dataService.setCurrentMonth(this.selectedMonth);
   }
 
   selectTemplate(type: 'announcement' | 'emergency' | 'due' | 'overdue') {

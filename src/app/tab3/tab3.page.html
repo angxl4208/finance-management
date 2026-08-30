@@ -3,6 +3,13 @@
     <ion-title>
       Expenses & Outflows
     </ion-title>
+    <ion-buttons slot="end">
+      <ion-item lines="none" class="toolbar-month-select">
+        <ion-select [(ngModel)]="currentMonth" (ionChange)="onMonthChange()" interface="popover">
+          <ion-select-option *ngFor="let m of monthsList" [value]="m">{{ m }}</ion-select-option>
+        </ion-select>
+      </ion-item>
+    </ion-buttons>
   </ion-toolbar>
 </ion-header>
 
@@ -45,7 +52,7 @@
               <p>{{ exp.description }}</p>
             </ion-label>
             <div slot="end" class="ion-text-right">
-              <ion-note color="dark" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
+              <ion-note style="color: #ffffff; --color: #ffffff;" class="expense-val">Rs. {{ exp.amount | number }}</ion-note>
               <br>
               <ion-button size="small" fill="clear" color="primary" (click)="editExpense(exp)">
                 <ion-icon name="create-outline" slot="icon-only"></ion-icon>
